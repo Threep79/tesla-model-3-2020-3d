@@ -180,8 +180,9 @@ def main():
         "door_rf_texture_Buttons.0_0", "door_rf_dvorright.0_0",
         "door_lr_texture_Buttons.0_0", "door_lr_dvorright.0_0",
         "door_rr_texture_Buttons.0_0", "door_rr_dvorright.0_0",
-        # Remove inaccurate steering wheel shell/spokes (keep OEM Tesla 'T' movsteer_1.0_movsteer_1.0.1_0!)
+        # Remove inaccurate steering wheel shell/spokes & flat chrome OEM stalks (keep OEM Tesla 'T' movsteer_1.0_movsteer_1.0.1_0!)
         "movsteer_1.0_movsteer_1.0.0_0", "movsteer_1.0_dvorright.0_0",
+        "aluminium_movsteer_1.0.1_0",
     }
     for obj in list(bpy.data.objects):
         if obj.name in delete_exact or obj.name.startswith(delete_prefixes):
@@ -338,7 +339,7 @@ def main():
         "texture_Leather_movsteer_1.0.0_0", "texture_Leather.001_movsteer_1.0.0_0",
         "Putih_Putih.0_0", "Putih.001_Putih.0_0", "Putih.002_Putih.0_0",
         "belt_belt.0_0", "chrome__movsteer_1.0.1_0", "chromeBELT_movsteer_1.0.1_0",
-        "aluminium_movsteer_1.0.1_0", "aluminium2_aluminium2.0_0",
+        "aluminium2_aluminium2.0_0",
         "black_black_lights.0_0", "black.001_Plastic.0_0",
         "black.002_Plastic.0_0", "black.005_black_lights.0_0",
         "hitam.002_hitam.0_0", "hitam.005_Plastic.0_0",
@@ -465,6 +466,49 @@ def main():
             )
             if obj_ext:
                 reparent_keep_world(obj_ext, klappe_ladeport, main_col)
+
+    # 6. Split each of the 4 door cards (door_*_Putih.0_0) into Recessed Alcantara Suede Panel vs Leather Armrest/Handle
+    door_alc_specs = [
+        ("door_lf_Putih.0_0", "door_lf_Alcantara", tuer_vl, lambda c: abs(c.x) > 0.782 and c.z > 0.598),
+        ("door_rf_Putih.0_0", "door_rf_Alcantara", tuer_vr, lambda c: abs(c.x) > 0.782 and c.z > 0.598),
+        ("door_lr_Putih.0_0", "door_lr_Alcantara", tuer_hl, lambda c: abs(c.x) > (0.742 - 0.10 * max(0.0, c.z - 0.68)) and c.z > 0.658),
+        ("door_rr_Putih.0_0", "door_rr_Alcantara", tuer_hr, lambda c: abs(c.x) > (0.742 - 0.10 * max(0.0, c.z - 0.68)) and c.z > 0.658),
+    ]
+    for src_name, alc_name, door_emp, alc_pred in door_alc_specs:
+        src = bpy.data.objects.get(src_name)
+        if not src:
+            continue
+        alc_obj = extract_faces_to_new_object(
+            src, alc_name, alc_pred, groups["GRP_Karosserie_Tueren"], main_col, make_x_uvs=False, copy_mats=False
+        )
+        if alc_obj and len(alc_obj.data.vertices) > 0:
+            bm_uv = bmesh.new()
+            bm_uv.from_mesh(alc_obj.data)
+            uv_l = bm_uv.loops.layers.uv.verify()
+            for f in bm_uv.faces:
+                for loop in f.loops:
+                    co = loop.vert.co
+                    loop[uv_l].uv = (co.y * 1.8, co.z * 1.8)
+            bm_uv.to_mesh(alc_obj.data)
+            bm_uv.free()
+            alc_obj.data.update()
+            reparent_keep_world(alc_obj, door_emp, main_col)
+
+    # Give front door lower speaker grilles crisp planar Y-Z UVs for acoustic dot-mesh texture
+    for spk_name in ("door_lf_door_lf.0_0", "door_rf_door_lf.0_0"):
+        spk_obj = bpy.data.objects.get(spk_name)
+        if spk_obj and len(spk_obj.data.vertices) > 0:
+            bm_s = bmesh.new()
+            bm_s.from_mesh(spk_obj.data)
+            uv_l = bm_s.loops.layers.uv.verify()
+            mw_s = spk_obj.matrix_world
+            for f in bm_s.faces:
+                for loop in f.loops:
+                    co = mw_s @ loop.vert.co
+                    loop[uv_l].uv = (co.y * 5.0, co.z * 5.0)
+            bm_s.to_mesh(spk_obj.data)
+            bm_s.free()
+            spk_obj.data.update()
 
     bpy.ops.wm.save_as_mainfile(filepath=OUT_STEP1_BLEND)
 

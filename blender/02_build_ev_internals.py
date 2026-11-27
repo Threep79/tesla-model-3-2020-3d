@@ -737,8 +737,29 @@ def build_windshield_camera_shroud(grp_glasdach, col, mats):
     make_mesh_obj("Interieur_Windschutzscheibe_Linsen", bm_lens, grp_glasdach, col, mat=mats["console_piano"])
 
 
+def make_subsurf_obj(name, bm, parent, col, mat=None, levels=2):
+    """Creates a mesh object, applies Catmull-Clark SUBSURF cleanly, and frees control mesh."""
+    obj = make_mesh_obj(name, bm, parent, col, mat=mat, smooth=True)
+    mod = obj.modifiers.new("Subsurf", 'SUBSURF')
+    mod.levels = levels
+    mod.render_levels = levels
+    bpy.context.view_layer.update()
+    deps = bpy.context.evaluated_depsgraph_get()
+    eval_mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(deps))
+    eval_mesh.name = name + "_SubMesh"
+    for p in eval_mesh.polygons:
+        p.use_smooth = True
+    if mat:
+        eval_mesh.materials.append(mat)
+    old_mesh = obj.data
+    obj.modifiers.remove(mod)
+    obj.data = eval_mesh
+    bpy.data.meshes.remove(old_mesh)
+    return obj
+
+
 def build_steering_wheel(grp_int, col, mats):
-    """Authentic 2020 Model 3 3-spoke steering wheel keeping the OEM chrome Tesla 'T' untouched."""
+    """Quad-Subsurf 2020 Model 3 steering wheel matching 3D reference images while keeping OEM chrome Tesla 'T'."""
     C = Vector((0.419, -0.556, 0.818))
     tilt = 0.2935  # 16.8 deg forward tilt matching OEM 'T' plane
     u_vec = Vector((1.0, 0.0, 0.0))
@@ -748,161 +769,287 @@ def build_steering_wheel(grp_int, col, mats):
     def pt(u, v, w):
         return C + u_vec * u + v_vec * v + w_vec * w
 
-    # 1. Circular leather rim (R=0.172m, r=0.0175m) at w=-0.010
+    # 1. Meaty D-softened rim with 10-and-2 recessed leather seam grooves (64+6 rings x 20 segs)
     bm_rim = bmesh.new()
-    R_maj, r_min = 0.172, 0.0175
-    n_u, n_p = 48, 16
+    base_ths = [2.0 * math.pi * i / 64.0 for i in range(64)]
+    seam_centers = [math.pi * 0.5 - 0.90, math.pi * 0.5 + 0.90]
+    seam_ths = []
+    for tc in seam_centers:
+        seam_ths.extend([(tc - 0.015, 1.0), (tc, 0.885), (tc + 0.015, 1.0)])
+    th_items = [(t, 1.0) for t in base_ths if all(abs(t - tc) > 0.022 for tc in seam_centers)] + seam_ths
+    th_items.sort(key=lambda x: x[0])
+
+    n_p = 20
     rings = []
-    for iu in range(n_u):
-        th = 2.0 * math.pi * iu / n_u
+    for th, seam_scale in th_items:
         ct, st = math.cos(th), math.sin(th)
-        swell = 1.0 + (0.08 if 0.22 < st < 0.72 and abs(ct) > 0.65 else 0.0)
+        # Soft squircle compression at bottom 6 o'clock + slight fullness at 4 & 8 o'clock
+        bot_flat = -0.009 * (max(0.0, -st) ** 2.2)
+        Rx = 0.173
+        Ry = 0.173 + bot_flat
+        # Subtle thumb/palm swell around 9:30 / 2:30
+        swell = 1.0 + (0.06 if -0.05 < st < 0.52 and abs(ct) > 0.72 else 0.0)
+        r_rad = 0.0190 * swell * seam_scale
+        r_dep = 0.0205 * swell * seam_scale
         row = []
         for ip in range(n_p):
             ph = 2.0 * math.pi * ip / n_p
             cp, sp = math.cos(ph), math.sin(ph)
-            rad = R_maj + (r_min * swell) * cp
-            row.append(bm_rim.verts.new(pt(rad * ct, rad * st, -0.010 + (r_min * swell) * sp)))
+            ux = (Rx + r_rad * cp) * ct
+            vy = (Ry + r_rad * cp) * st
+            wz = -0.012 + r_dep * sp
+            row.append(bm_rim.verts.new(pt(ux, vy, wz)))
         rings.append(row)
+    n_u = len(rings)
     for iu in range(n_u):
         r0 = rings[iu]; r1 = rings[(iu + 1) % n_u]
         for ip in range(n_p):
             bm_rim.faces.new((r0[ip], r0[(ip + 1) % n_p], r1[(ip + 1) % n_p], r1[ip]))
     make_mesh_obj("Interieur_Lenkrad_Kranz", bm_rim, grp_int, col, mat=mats["steering_leather"], smooth=True)
 
-    # 2. Smooth Shield Airbag Pad (front face at w=+0.006m, flush behind OEM 'T' at w~+0.011m) + 3 spokes + column shroud
-    bm_body = bmesh.new()
-    pad_base = [
-        (0.0, +0.060), (+0.032, +0.058), (+0.058, +0.044), (+0.068, +0.016),
-        (+0.054, -0.022), (+0.036, -0.060), (+0.018, -0.067), (0.0, -0.068),
-        (-0.018, -0.067), (-0.036, -0.060), (-0.054, -0.022), (-0.068, +0.016),
-        (-0.058, +0.044), (-0.032, +0.058),
+    # 2. Large Plush Domed Shield Airbag Pad (SUBSURF level 2, front crown w=+0.0074 flush behind OEM 'T' at w=+0.011)
+    bm_bag = bmesh.new()
+    pad_poly = [
+        (0.0, +0.072), (+0.039, +0.068), (+0.069, +0.051), (+0.080, +0.024),
+        (+0.075, -0.012), (+0.057, -0.049), (+0.039, -0.074), (+0.019, -0.079),
+        (0.0, -0.080), (-0.019, -0.079), (-0.039, -0.074), (-0.057, -0.049),
+        (-0.075, -0.012), (-0.080, +0.024), (-0.069, +0.051), (-0.039, +0.068),
     ]
-    pad_slices = [
-        (1.04, -0.042), (1.02, -0.016), (0.97, -0.002), (0.91, +0.0045), (0.76, +0.0065)
+    pad_layers = [
+        (0.70, -0.046), (0.98, -0.042), (1.03, -0.018),
+        (0.99, -0.004), (0.91, +0.0042), (0.68, +0.0068), (0.34, +0.0076),
     ]
-    s_rings = []
-    for sc, w_val in pad_slices:
-        s_rings.append([bm_body.verts.new(pt(pu * sc, pv * sc, w_val)) for pu, pv in pad_base])
-    for si in range(len(s_rings) - 1):
-        ra, rb = s_rings[si], s_rings[si + 1]
-        for k in range(len(pad_base)):
-            kn = (k + 1) % len(pad_base)
-            bm_body.faces.new((ra[k], ra[kn], rb[kn], rb[k]))
-    bm_body.faces.new(list(reversed(s_rings[0])))
-    bm_body.faces.new(s_rings[-1])
+    bag_rings = [[bm_bag.verts.new(pt(u * sc, v * sc, w)) for u, v in pad_poly] for sc, w in pad_layers]
+    for li in range(len(bag_rings) - 1):
+        ra, rb = bag_rings[li], bag_rings[li + 1]
+        for k in range(len(pad_poly)):
+            kn = (k + 1) % len(pad_poly)
+            bm_bag.faces.new((ra[k], ra[kn], rb[kn], rb[k]))
+    bm_bag.faces.new(list(reversed(bag_rings[0])))
+    bm_bag.faces.new(bag_rings[-1])
+    make_subsurf_obj("Interieur_Lenkrad_Airbag", bm_bag, grp_int, col, mat=mats["steering_leather"], levels=2)
 
-    # Left & right horizontal spokes
+    # 3. Wide Flush Horizontal Spokes with Tight Support Loops (flush behind airbag pad at w=-0.007)
+    bm_sp = bmesh.new()
     for usign in (+1.0, -1.0):
-        sp_u = [usign * 0.052, usign * 0.095, usign * 0.132, usign * 0.164]
-        sp_h = [0.024, 0.023, 0.021, 0.018]
-        sp_w_f = [-0.002, -0.002, -0.003, -0.005]
-        sp_w_b = [-0.032, -0.028, -0.024, -0.022]
+        sp_stations = [
+            (usign * 0.056, +0.045, -0.032, -0.007, -0.035),
+            (usign * 0.088, +0.042, -0.029, -0.007, -0.032),
+            (usign * 0.132, +0.039, -0.026, -0.007, -0.028),
+            (usign * 0.166, +0.037, -0.024, -0.008, -0.024),
+        ]
         sp_rings = []
-        for u_val, hh, wf, wb in zip(sp_u, sp_h, sp_w_f, sp_w_b):
+        for uval, vt, vb, wf, wb in sp_stations:
+            vm = (vt + vb) * 0.5
+            wm = (wf + wb) * 0.5
             prof = [
-                (u_val, +hh * 0.72, wf), (u_val, +hh, (wf + wb) * 0.35),
-                (u_val, +hh * 0.72, wb), (u_val, -hh * 0.72, wb),
-                (u_val, -hh, (wf + wb) * 0.35), (u_val, -hh * 0.72, wf),
+                (uval, vt - 0.003, wf), (uval, vt, wf - 0.005), (uval, vt, wb + 0.005),
+                (uval, vt - 0.003, wb), (uval, vm, wb), (uval, vb + 0.003, wb),
+                (uval, vb, wb + 0.005), (uval, vb, wf - 0.004), (uval, vb + 0.003, wf),
+                (uval, vm, wf),
             ]
             if usign < 0:
                 prof = list(reversed(prof))
-            sp_rings.append([bm_body.verts.new(pt(pu, pv, pw)) for pu, pv, pw in prof])
+            sp_rings.append([bm_sp.verts.new(pt(pu, pv, pw)) for pu, pv, pw in prof])
         for si in range(len(sp_rings) - 1):
             ra, rb = sp_rings[si], sp_rings[si + 1]
             for k in range(len(ra)):
                 kn = (k + 1) % len(ra)
-                bm_body.faces.new((ra[k], ra[kn], rb[kn], rb[k]))
-        bm_body.faces.new(sp_rings[-1])
+                bm_sp.faces.new((ra[k], ra[kn], rb[kn], rb[k]))
+        bm_sp.faces.new(list(reversed(sp_rings[0])))
+        bm_sp.faces.new(sp_rings[-1])
+    make_subsurf_obj("Interieur_Lenkrad_Speichen", bm_sp, grp_int, col, mat=mats["steering_leather"], levels=1)
 
-    # Lower 6-o'clock spoke dark center leather insert (v = -0.054 .. -0.158)
-    bot_v = [-0.054, -0.105, -0.158]
-    bot_hw = [0.030, 0.025, 0.019]
-    bot_wf = [0.002, -0.002, -0.004]
-    bot_wb = [-0.032, -0.026, -0.022]
-    b_rings = []
-    for bv, bhw, wf, wb in zip(bot_v, bot_hw, bot_wf, bot_wb):
+    # 4. Inset Circular Dark Scroll-Wheel Sockets & Gloss-Black Rounded Scroll Balls (Images 2-4)
+    bm_sock = bmesh.new()
+    bm_scroll = bmesh.new()
+    for su in (+0.108, -0.108):
+        sv = +0.005
+        # Dark recessed circular socket bezel flush with spoke front face (w=-0.014..-0.0066)
+        add_cylinder_between(bm_sock, pt(su, sv, -0.014), pt(su, sv, -0.0066), 0.0128, 24)
+        # Inset gloss-black scroll wheel ball protruding cleanly out of dark socket
+        m_ball = Matrix.Translation(pt(su, sv, -0.0058)) @ Euler((-tilt, 0, 0), 'XYZ').to_matrix().to_4x4() @ Matrix.Diagonal((0.92, 1.0, 0.92, 1.0))
+        bmesh.ops.create_uvsphere(bm_scroll, u_segments=20, v_segments=14, radius=0.0102, matrix=m_ball)
+    make_mesh_obj("Interieur_Lenkrad_Scroll_Buchsen", bm_sock, grp_int, col, mat=mats["switch_black"])
+    make_mesh_obj("Interieur_Lenkrad_Scrollraeder", bm_scroll, grp_int, col, mat=mats["scroll_gloss"])
+
+    # 5. Integrated 3D Satin-Silver U-Cradle Shell + Flush Horizontal Underside Strips (NO floating wire!)
+    bm_cradle = bmesh.new()
+    cradle_stations = [
+        (-0.036, 0.054, -0.0075, -0.038),
+        (-0.072, 0.039, -0.0075, -0.034),
+        (-0.115, 0.034, -0.0080, -0.031),
+        (-0.152, 0.030, -0.0085, -0.028),
+        (-0.165, 0.020, -0.0095, -0.025),
+        (-0.171, 0.007, -0.0105, -0.022),
+    ]
+    c_rings = []
+    for bv, hw, wf, wb in cradle_stations:
         prof = [
-            (-bhw * 0.80, bv, wf), (-bhw, bv, (wf + wb) * 0.4), (-bhw * 0.80, bv, wb),
-            (+bhw * 0.80, bv, wb), (+bhw, bv, (wf + wb) * 0.4), (+bhw * 0.80, bv, wf),
+            (-hw, bv, wf), (-hw, bv, wb), (+hw, bv, wb), (+hw, bv, wf),
+            (+hw * 0.85, bv, wf), (-hw * 0.85, bv, wf),
         ]
-        b_rings.append([bm_body.verts.new(pt(pu, pv, pw)) for pu, pv, pw in prof])
-    for si in range(len(b_rings) - 1):
-        ra, rb = b_rings[si], b_rings[si + 1]
+        c_rings.append([bm_cradle.verts.new(pt(pu, pv, pw)) for pu, pv, pw in prof])
+    for si in range(len(c_rings) - 1):
+        ra, rb = c_rings[si], c_rings[si + 1]
         for k in range(len(ra)):
             kn = (k + 1) % len(ra)
-            bm_body.faces.new((ra[k], ra[kn], rb[kn], rb[k]))
-    bm_body.faces.new(b_rings[-1])
+            bm_cradle.faces.new((ra[k], ra[kn], rb[kn], rb[k]))
+    bm_cradle.faces.new(list(reversed(c_rings[0])))
+    bm_cradle.faces.new(c_rings[-1])
+    # Flush horizontal silver underside trim bars along left & right spokes
+    for usign in (+1.0, -1.0):
+        st_u = [usign * 0.052, usign * 0.105, usign * 0.162]
+        st_vtop = [-0.032, -0.028, -0.023]
+        st_vbot = [-0.0365, -0.0325, -0.0275]
+        s_rings = []
+        for uv, vt, vb in zip(st_u, st_vtop, st_vbot):
+            prof = [(uv, vt, -0.0072), (uv, vt, -0.026), (uv, vb, -0.026), (uv, vb, -0.0072)]
+            if usign < 0:
+                prof = list(reversed(prof))
+            s_rings.append([bm_cradle.verts.new(pt(pu, pv, pw)) for pu, pv, pw in prof])
+        for si in range(len(s_rings) - 1):
+            ra, rb = s_rings[si], s_rings[si + 1]
+            for k in range(4):
+                kn = (k + 1) % 4
+                bm_cradle.faces.new((ra[k], ra[kn], rb[kn], rb[k]))
+        bm_cradle.faces.new(list(reversed(s_rings[0])))
+        bm_cradle.faces.new(s_rings[-1])
+    make_subsurf_obj("Interieur_Lenkrad_Silberblende", bm_cradle, grp_int, col, mat=mats["steering_silver"], levels=1)
 
-    add_cylinder_between(bm_body, pt(0, 0, -0.035), pt(0, 0, -0.175), 0.052, 20)
-    make_mesh_obj("Interieur_Lenkrad_Airbag_Speichen", bm_body, grp_int, col, mat=mats["steering_leather"], smooth=True)
-
-    # 3. Flush Continuous Sculpted Satin-Silver U-Channel Molding (no thick bumpy pipes!)
-    u_ctrl = [
-        pt(+0.118, -0.023, -0.004), pt(+0.088, -0.024, -0.003), pt(+0.062, -0.027, -0.002),
-        pt(+0.044, -0.042, -0.002), pt(+0.034, -0.072, -0.002), pt(+0.029, -0.118, -0.004),
-        pt(+0.024, -0.156, -0.006), pt(+0.012, -0.165, -0.006), pt(-0.012, -0.165, -0.006),
-        pt(-0.024, -0.156, -0.006), pt(-0.029, -0.118, -0.004), pt(-0.034, -0.072, -0.002),
-        pt(-0.044, -0.042, -0.002), pt(-0.062, -0.027, -0.002), pt(-0.088, -0.024, -0.003),
-        pt(-0.118, -0.023, -0.004),
+    # 6. Flush Dark Center Insert inside Silver U-Cradle (leaving clean ~3.5mm satin-silver U-bevel border)
+    bm_pad = bmesh.new()
+    pad_u_st = [
+        (-0.072, 0.0385, -0.0058, -0.028),
+        (-0.114, 0.0330, -0.0062, -0.025),
+        (-0.148, 0.0285, -0.0068, -0.022),
+        (-0.162, 0.0170, -0.0078, -0.020),
     ]
-    build_curve_tube("Interieur_Lenkrad_Silberblende", [(p.x, p.y, p.z) for p in u_ctrl], 0.0036, mats["alu_brushed"], grp_int, col, bevel_res=3, res_u=14)
+    p_rings = []
+    for bv, hw, wf, wb in pad_u_st:
+        prof = [(-hw, bv, wf), (-hw, bv, wb), (+hw, bv, wb), (+hw, bv, wf)]
+        p_rings.append([bm_pad.verts.new(pt(pu, pv, pw)) for pu, pv, pw in prof])
+    for si in range(len(p_rings) - 1):
+        ra, rb = p_rings[si], p_rings[si + 1]
+        for k in range(4):
+            kn = (k + 1) % 4
+            bm_pad.faces.new((ra[k], ra[kn], rb[kn], rb[k]))
+    bm_pad.faces.new(list(reversed(p_rings[0])))
+    bm_pad.faces.new(p_rings[-1])
+    make_subsurf_obj("Interieur_Lenkrad_Unten_Pad", bm_pad, grp_int, col, mat=mats["steering_leather"], levels=1)
 
-    # 4. Monochrome Dark Charcoal Circular Scroll Dishes & Vertical Rollers
-    bm_dish = bmesh.new()
-    bm_roll = bmesh.new()
-    for su in (+0.104, -0.104):
-        sv = +0.001
-        add_cylinder_between(bm_dish, pt(su, sv, -0.008), pt(su, sv, -0.0012), 0.0155, 22)
-        add_cylinder_between(bm_roll, pt(su - 0.0042, sv, +0.0015), pt(su + 0.0042, sv, +0.0015), 0.0078, 18)
-    make_mesh_obj("Interieur_Lenkrad_Scroll_Gehaeuse", bm_dish, grp_int, col, mat=mats["plastic_dark"])
-    make_mesh_obj("Interieur_Lenkrad_Scrollraeder", bm_roll, grp_int, col, mat=mats["rubber_dark"])
+    # 7. Sculpted Rear Steering Column Nacelle + Dual Contoured Stalks with Satin-Silver End Caps (Image 4)
+    bm_col = bmesh.new()
+    col_st = [
+        (-0.042, 0.060, 0.054, -0.038),
+        (-0.095, 0.058, 0.048, -0.040),
+        (-0.175, 0.054, 0.042, -0.044),
+        (-0.250, 0.050, 0.036, -0.046),
+    ]
+    n_rings = []
+    for cw, rx, zt, zb in col_st:
+        prof = [(0, zt, cw), (+rx, 0.004, cw), (0, zb, cw), (-rx, 0.004, cw)]
+        n_rings.append([bm_col.verts.new(pt(pu, pv, pw)) for pu, pv, pw in prof])
+    for si in range(len(n_rings) - 1):
+        ra, rb = n_rings[si], n_rings[si + 1]
+        for k in range(4):
+            kn = (k + 1) % 4
+            bm_col.faces.new((ra[k], ra[kn], rb[kn], rb[k]))
+    bm_col.faces.new(list(reversed(n_rings[0])))
+    bm_col.faces.new(n_rings[-1])
+    make_subsurf_obj("Interieur_Lenksaeule", bm_col, grp_int, col, mat=mats["switch_black"], levels=2)
+
+    bm_st = bmesh.new()
+    bm_cap = bmesh.new()
+    for usign in (+1.0, -1.0):
+        # Tapered black stalk arm behind 9 & 3 spokes (w=-0.078)
+        st_rings = []
+        for u0, hy, hz, w_off in [
+            (usign * 0.052, 0.011, 0.007, -0.078),
+            (usign * 0.115, 0.013, 0.008, -0.076),
+            (usign * 0.158, 0.016, 0.010, -0.074),
+        ]:
+            prof = [(u0, +0.012 + hy, w_off + hz), (u0, +0.012 + hy, w_off - hz), (u0, +0.012 - hy, w_off - hz), (u0, +0.012 - hy, w_off + hz)]
+            if usign < 0:
+                prof = list(reversed(prof))
+            st_rings.append([bm_st.verts.new(pt(pu, pv, pw)) for pu, pv, pw in prof])
+        bm_st.faces.new(list(reversed(st_rings[0])))
+        for si in range(len(st_rings) - 1):
+            ra, rb = st_rings[si], st_rings[si + 1]
+            for k in range(4):
+                kn = (k + 1) % 4
+                bm_st.faces.new((ra[k], ra[kn], rb[kn], rb[k]))
+        bm_st.faces.new(st_rings[-1])
+        # Satin-silver stalk end cap
+        cap_r = []
+        for u0, hy, hz, w_off in [(usign * 0.158, 0.016, 0.010, -0.074), (usign * 0.172, 0.014, 0.008, -0.074)]:
+            prof = [(u0, +0.012 + hy, w_off + hz), (u0, +0.012 + hy, w_off - hz), (u0, +0.012 - hy, w_off - hz), (u0, +0.012 - hy, w_off + hz)]
+            if usign < 0:
+                prof = list(reversed(prof))
+            cap_r.append([bm_cap.verts.new(pt(pu, pv, pw)) for pu, pv, pw in prof])
+        bm_cap.faces.new(list(reversed(cap_r[0])))
+        for k in range(4):
+            kn = (k + 1) % 4
+            bm_cap.faces.new((cap_r[0][k], cap_r[0][kn], cap_r[1][kn], cap_r[1][k]))
+        bm_cap.faces.new(cap_r[1])
+    make_subsurf_obj("Interieur_Lenkstockhebel", bm_st, grp_int, col, mat=mats["switch_black"], levels=1)
+    make_subsurf_obj("Interieur_Lenkstock_Kappen", bm_cap, grp_int, col, mat=mats["steering_silver"], levels=1)
 
 
 def build_door_interior_details(col, mats):
-    """Authentic 2020 Model 3 door trim: contoured curved trim strip, 4/1 matte window pod (no mirror joystick), red reflector."""
-    # Exact curved trim spline points from measured door_lf_Putih / door_lr_Putih top border
+    """Authentic 2020 Model 3 door trim: NO floating silver bar, recessed gloss-black 4/1 switch pods, e-door button, stitching, rear reflector."""
     door_specs = [
-        ("Tuer_VL", +1.0, True,  0.750, -0.41, 0.594, [(0.776, -0.74, 0.756), (0.742, -0.58, 0.766), (0.740, -0.04, 0.793)], (-0.90, 0.415)),
-        ("Tuer_VR", -1.0, False, 0.750, -0.41, 0.594, [(-0.776, -0.74, 0.756), (-0.742, -0.58, 0.766), (-0.740, -0.04, 0.793)], (-0.90, 0.415)),
-        ("Tuer_HL", +1.0, False, 0.715,  0.65, 0.652, [(0.744, 0.27, 0.800), (0.710, 0.42, 0.816), (0.694, 0.94, 0.858)], None),
-        ("Tuer_HR", -1.0, False, 0.715,  0.65, 0.652, [(-0.744, 0.27, 0.800), (-0.710, 0.42, 0.816), (-0.694, 0.94, 0.858)], None),
+        ("Tuer_VL", +1.0, True,  0.758, -0.41, 0.587, (-0.645, 0.732), (+0.008, 0.425)),
+        ("Tuer_VR", -1.0, False, 0.758, -0.41, 0.587, (-0.645, 0.732), (+0.008, 0.425)),
+        ("Tuer_HL", +1.0, False, 0.720,  0.65, 0.646, ( 0.395, 0.785), None),
+        ("Tuer_HR", -1.0, False, 0.720,  0.65, 0.646, ( 0.395, 0.785), None),
     ]
     bpy.context.view_layer.update()
 
-    for door_name, side, is_driver, x_in, y_sw, z_sw, trim_pts, refl_yz in door_specs:
+    for door_name, side, is_driver, x_in, y_sw, z_sw, btn_yz, refl_yz in door_specs:
         door_emp = bpy.data.objects.get(door_name)
         if not door_emp:
             continue
 
-        # 1. Flush matte-black window switch pod ONLY (4 switches for driver, 1 for others, NO floating block!)
+        # 1. Flush recessed gloss-black window switch pod (4 slim switches for driver, 1 for others) + tiny e-door push button
         bm_pod = bmesh.new()
-        pod_len = 0.070 if is_driver else 0.030
-        pod_w = 0.030 if is_driver else 0.022
-        add_box(bm_pod, (side * (x_in + 0.008), y_sw, z_sw), (pod_w, pod_len, 0.009), rot_euler=(0.03, 0, 0))
+        pod_len = 0.068 if is_driver else 0.028
+        pod_w = 0.028 if is_driver else 0.020
+        add_box(bm_pod, (side * x_in, y_sw, z_sw), (pod_w, pod_len, 0.006), rot_euler=(0.03, 0, 0))
         if is_driver:
-            for r_off in (-0.0065, +0.0065):
+            for r_off in (-0.0060, +0.0060):
                 for c_off in (-0.015, +0.015):
-                    add_box(bm_pod, (side * (x_in + 0.008) - side * r_off, y_sw + c_off, z_sw + 0.0055), (0.0085, 0.017, 0.004))
+                    add_box(bm_pod, (side * x_in - side * r_off, y_sw + c_off, z_sw + 0.0040), (0.0075, 0.015, 0.003))
         else:
-            add_box(bm_pod, (side * (x_in + 0.008), y_sw, z_sw + 0.0055), (0.009, 0.017, 0.004))
-        make_mesh_obj(door_name + "_Schalter_Oeffner", bm_pod, None, col, mat=mats["plastic_dark"], smooth=False)
+            add_box(bm_pod, (side * x_in, y_sw, z_sw + 0.0040), (0.008, 0.015, 0.003))
+        by, bz = btn_yz
+        add_box(bm_pod, (side * (x_in - 0.005), by, bz), (0.008, 0.018, 0.012), rot_euler=(0.22, 0, 0))
+        make_mesh_obj(door_name + "_Schalter_Oeffner", bm_pod, None, col, mat=mats["switch_black"], smooth=False)
         obj_pod = bpy.data.objects.get(door_name + "_Schalter_Oeffner")
         mw = obj_pod.matrix_world.copy()
         obj_pod.parent = door_emp
         obj_pod.matrix_world = mw
 
-        # 2. Contoured subtle satin gunmetal trim tube hugging the door curvature seamlessly
-        obj_tr = build_curve_tube(door_name + "_Zierleiste", trim_pts, 0.0042, mats["door_trim"], None, col, bevel_res=2, res_u=12)
-        mw = obj_tr.matrix_world.copy()
-        obj_tr.parent = door_emp
-        obj_tr.matrix_world = mw
+        # 2. Subtle contrast leather topstitching along front armrest-to-handle inner crest
+        if is_driver or door_name == "Tuer_VR":
+            stitch_pts = [
+                (side * 0.742, -0.025, 0.600),
+                (side * 0.740, -0.260, 0.593),
+                (side * 0.740, -0.440, 0.591),
+                (side * 0.742, -0.540, 0.610),
+                (side * 0.747, -0.610, 0.670),
+                (side * 0.753, -0.652, 0.738),
+            ]
+            obj_st = build_curve_tube(door_name + "_Ziernaht", stitch_pts, 0.0012, mats["stitching"], None, col, bevel_res=2, res_u=14)
+            mw = obj_st.matrix_world.copy()
+            obj_st.parent = door_emp
+            obj_st.matrix_world = mw
 
-        # 3. Red door-edge safety reflector on lower rear door corner (front doors)
+        # 3. Red door-edge safety reflector on lower trailing rear corner (front doors)
         if refl_yz is not None:
             ry, rz = refl_yz
             bm_ref = bmesh.new()
-            add_box(bm_ref, (side * 0.778, ry, rz), (0.012, 0.016, 0.036))
+            add_box(bm_ref, (side * 0.786, ry, rz), (0.012, 0.016, 0.036))
             make_mesh_obj(door_name + "_Reflektor", bm_ref, None, col, mat=mats["red_terminal"], smooth=False)
             obj_ref = bpy.data.objects.get(door_name + "_Reflektor")
             mw = obj_ref.matrix_world.copy()
@@ -1223,8 +1370,11 @@ def main():
         "carpet_dark": ensure_mat("MAT_Carpet_Dark", (0.035, 0.037, 0.040, 1.0), metallic=0.0, roughness=0.92),
         "trunk_carpet": ensure_mat("MAT_Trunk_Carpet", (0.072, 0.075, 0.080, 1.0), metallic=0.0, roughness=0.94),
         "interior_dark": ensure_mat("MAT_Interior_Dark", (0.045, 0.048, 0.054, 1.0), metallic=0.0, roughness=0.56),
-        "steering_leather": ensure_mat("MAT_Steering_Leather", (0.042, 0.045, 0.050, 1.0), metallic=0.0, roughness=0.56),
-        "door_trim": ensure_mat("MAT_Door_Trim", (0.14, 0.145, 0.155, 1.0), metallic=0.78, roughness=0.32),
+        "steering_leather": ensure_mat("MAT_Steering_Leather", (0.046, 0.049, 0.055, 1.0), metallic=0.0, roughness=0.50),
+        "steering_silver": ensure_mat("MAT_Steering_Silver", (0.76, 0.79, 0.83, 1.0), metallic=0.94, roughness=0.16),
+        "scroll_gloss": ensure_mat("MAT_Scroll_Gloss", (0.012, 0.013, 0.016, 1.0), metallic=0.05, roughness=0.10),
+        "switch_black": ensure_mat("MAT_Switch_Black", (0.015, 0.017, 0.020, 1.0), metallic=0.0, roughness=0.26),
+        "stitching": ensure_mat("MAT_Stitching", (0.40, 0.42, 0.46, 1.0), metallic=0.0, roughness=0.80),
         "console_piano": ensure_mat("MAT_Console_Piano", (0.025, 0.028, 0.034, 1.0), metallic=0.05, roughness=0.14),
         "charge_led": ensure_mat("MAT_Charge_LED", (0.45, 0.78, 1.0, 1.0), metallic=0.0, roughness=0.20, emission=(0.45, 0.78, 1.0, 1.0)),
     }
