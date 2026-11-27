@@ -17,7 +17,7 @@ Blender Z-up convention after normalization:
 import math
 import bpy
 import bmesh
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Vector, Euler
 
 
 RAW_BLEND = r"c:\Projekte\Tesla Model 3\blender\tesla_raw_import.blend"
@@ -172,6 +172,16 @@ def main():
         "hitam.003_dvorright.0_0",
         "frunkplastic_dvorright.0_0",
         "satin_red_satin_red.0_0",
+        # Remove rear license plate completely
+        "platnomor_hitam.0_0", "platnomor_JUST_BLACK.0_0",
+        "platnomor_platnomor.1_0", "platnomor_platnomor.2_0",
+        # Remove inaccurate door switch pods (with mirror joystick) to rebuild authentic Tesla pods
+        "door_lf_texture_Buttons.0_0", "door_lf_dvorright.0_0",
+        "door_rf_texture_Buttons.0_0", "door_rf_dvorright.0_0",
+        "door_lr_texture_Buttons.0_0", "door_lr_dvorright.0_0",
+        "door_rr_texture_Buttons.0_0", "door_rr_dvorright.0_0",
+        # Remove inaccurate steering wheel shell/spokes (keep OEM Tesla 'T' movsteer_1.0_movsteer_1.0.1_0!)
+        "movsteer_1.0_movsteer_1.0.0_0", "movsteer_1.0_dvorright.0_0",
     }
     for obj in list(bpy.data.objects):
         if obj.name in delete_exact or obj.name.startswith(delete_prefixes):
@@ -250,8 +260,10 @@ def main():
     # --- Hinged sub-groups ---
     klappe_frunk = make_empty("Klappe_Frunk", groups["GRP_Karosserie_Front"], (0.0, -1.185, 0.865), main_col)
     klappe_kofferraum = make_empty("Klappe_Kofferraum", groups["GRP_Karosserie_Heck"], (0.0, 1.495, 1.185), main_col)
-    # Charge Port Flap hinge pivot at the TOP edge of the left rear triangular taillight wing!
-    klappe_ladeport = make_empty("Klappe_Ladeport", groups["GRP_Karosserie_Heck"], (0.785, 1.880, 0.928), main_col)
+    # Charge Port Flap hinge pivot at the exact slanted top edge midpoint of the left rear triangular taillight wing!
+    # Edge front=(0.814, 1.745, 0.934) -> rear=(0.759, 1.972, 0.931) => yaw +0.238 rad around +Z
+    klappe_ladeport = make_empty("Klappe_Ladeport", groups["GRP_Karosserie_Heck"], (0.787, 1.858, 0.933), main_col)
+    klappe_ladeport.rotation_euler = Euler((0.0, 0.0, 0.238), 'XYZ')
 
     tuer_vl = make_empty("Tuer_VL", groups["GRP_Karosserie_Tueren"], (0.855, -1.035, 0.58), main_col)
     tuer_vr = make_empty("Tuer_VR", groups["GRP_Karosserie_Tueren"], (-0.855, -1.035, 0.58), main_col)
@@ -281,8 +293,6 @@ def main():
         "lightrevese_boot_revlight L_0",
         "rear_lightsl_left rear light_0", "rear_lightsr_right rear light_0",
         "tembus_boot_ok_tembus red.0_0",
-        "platnomor_hitam.0_0", "platnomor_JUST_BLACK.0_0",
-        "platnomor_platnomor.1_0", "platnomor_platnomor.2_0",
     }
     rear_objs = {
         "rear_bumper_ok_primary_0", "rear_bumper_movsteer_1.0.1_0",
@@ -334,7 +344,7 @@ def main():
         "hitam.002_hitam.0_0", "hitam.005_Plastic.0_0",
         "LCDs_LCDs.0_0", "paint_black_dvorright.0_0",
         "mirror_inside_mirror_inside.0_0", "texture_Buttons_texture_Buttons.0_0",
-        "movsteer_1.0_dvorright.0_0", "movsteer_1.0_movsteer_1.0.0_0", "movsteer_1.0_movsteer_1.0.1_0",
+        "movsteer_1.0_movsteer_1.0.1_0",
     }
 
     for obj in list(car_meshes):
@@ -376,17 +386,19 @@ def main():
         lambda c: -0.74 <= c.x <= 0.74 and -1.12 <= c.y <= 1.08 and c.z < 0.25
     )
 
-    # 2. Preserve OEM windshield camera cutout (Y >= -0.58) and trim ONLY the overly long downward tail (Y < -0.58)!
+    # 2. Remove stretched downward windshield camera stripe faces while keeping interior rearview mirror housing!
     trimmed_cam_a = delete_faces_by_predicate(
         bpy.data.objects.get("Plastic_Plastic.0_0"),
-        lambda c: abs(c.x) < 0.085 and -0.82 < c.y < -0.58 and c.z > 1.12
+        lambda c: abs(c.x) < 0.090 and ((-0.88 < c.y < -0.455 and c.z > 1.15) or (-0.455 <= c.y < -0.375 and c.z > 1.242)),
+        check_any_vert=True
     )
     trimmed_cam_b = delete_faces_by_predicate(
         bpy.data.objects.get("black.003_black_lights.0_0"),
-        lambda c: abs(c.x) < 0.085 and -0.82 < c.y < -0.58 and c.z > 1.12
+        lambda c: abs(c.x) < 0.090 and -0.88 < c.y < -0.375 and c.z > 1.15,
+        check_any_vert=True
     )
 
-    # 3. Remove conflicting JUST_BLACK faces inside front Frunk bay AND JUST_BLACK.001 wall inside rear Trunk bay!
+    # 3. Remove conflicting JUST_BLACK faces inside front Frunk bay AND JUST_BLACK.001 / black.004 inside rear Trunk bay!
     trimmed_frunk_jb = delete_faces_by_predicate(
         bpy.data.objects.get("JUST_BLACK_JUST_BLACK.0_0"),
         lambda c: abs(c.x) < 0.74 and -2.28 < c.y < -1.16 and c.z > 0.35,
@@ -394,10 +406,15 @@ def main():
     )
     trimmed_trunk_jb = delete_faces_by_predicate(
         bpy.data.objects.get("JUST_BLACK.001_JUST_BLACK.0_0"),
-        lambda c: abs(c.x) < 0.78 and 1.15 < c.y < 2.24 and c.z > 0.48,
+        lambda c: abs(c.x) < 0.88 and c.y > 1.10 and c.z > 0.42,
         check_any_vert=True
     )
-    print(f"Cleaned faces: undertray={trimmed_undertray}, cam=({trimmed_cam_a}+{trimmed_cam_b}), frunk_jb={trimmed_frunk_jb}, trunk_jb={trimmed_trunk_jb}")
+    trimmed_trunk_b4 = delete_faces_by_predicate(
+        bpy.data.objects.get("black.004_JUST_BLACK.0_0"),
+        lambda c: abs(c.x) < 0.72 and c.y > 1.14 and c.z > 0.50,
+        check_any_vert=True
+    )
+    print(f"Cleaned faces: undertray={trimmed_undertray}, cam=({trimmed_cam_a}+{trimmed_cam_b}), frunk_jb={trimmed_frunk_jb}, trunk=({trimmed_trunk_jb}+{trimmed_trunk_b4})")
 
     # 4. Split OEM curved wood dash strip & OEM center console lid from Leather_white_Seat Leather white.0_0
     lw_obj = bpy.data.objects.get("Leather_white_Seat Leather white.0_0")
@@ -413,8 +430,8 @@ def main():
             groups["GRP_Interieur"], main_col, make_x_uvs=False
         )
 
-    # 5. Split OEM Triangular Left Taillight Wing into Klappe_Ladeport (exact factory Charge Port door!)
-    wing_pred = lambda c: c.x > 0.72 and 1.74 <= c.y <= 1.965 and c.z > 0.75
+    # 5. Split OEM Triangular Left Taillight Wing cleanly (bisect crossing rear edges for zero sawtooth!)
+    wing_pred = lambda c: c.x > 0.72 and 1.74 <= c.y <= 1.960 and c.z > 0.75
     for src_name, dst_name in [
         ("tembus_belakang_tembus red.0_0", "Ladeport_Klappe_Glas"),
         ("black_lights_black_lights.0_0", "Ladeport_Klappe_Gehaeuse"),
@@ -422,7 +439,27 @@ def main():
     ]:
         src = bpy.data.objects.get(src_name)
         if src:
-            # Note: extract creates object in world space, then reparent_keep_world parents under klappe_ladeport
+            # Slice only edges crossing Y=1.960 in left-rear upper wing region so cut edge is razor straight
+            bm_cut = bmesh.new()
+            bm_cut.from_mesh(src.data)
+            mw_cut = src.matrix_world
+            slice_geom = []
+            for f in bm_cut.faces:
+                fc = mw_cut @ f.calc_center_median()
+                if fc.x > 0.72 and 1.91 <= fc.y <= 2.01 and fc.z > 0.75:
+                    slice_geom.append(f)
+                    slice_geom.extend(f.edges)
+                    slice_geom.extend(f.verts)
+            if slice_geom:
+                bmesh.ops.bisect_plane(
+                    bm_cut, geom=list(set(slice_geom)),
+                    plane_co=(0.80, 1.960, 0.85), plane_no=(0.0, 1.0, 0.0),
+                    clear_inner=False, clear_outer=False
+                )
+                bm_cut.to_mesh(src.data)
+                src.data.update()
+            bm_cut.free()
+
             obj_ext = extract_faces_to_new_object(
                 src, dst_name, wing_pred, groups["GRP_Karosserie_Heck"], main_col, copy_mats=True
             )

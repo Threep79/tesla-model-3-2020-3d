@@ -172,23 +172,27 @@ def generate_wood_trim_image():
     return img
 
 
-def generate_showroom_plate_image():
-    w, h = 512, 128
-    img = bpy.data.images.new("showroom_plate", width=w, height=h, alpha=False)
+def generate_felt_grain_image(name, filename, base_rgb, variation, micro_grain):
+    """Generates a neutral fine dark charcoal Alcantara/felt carpet texture."""
+    w, h = 256, 256
+    img = bpy.data.images.new(name, width=w, height=h, alpha=False)
     buf = [0.0] * (w * h * 4)
+    r0, g0, b0 = base_rgb
     for y in range(h):
         for x in range(w):
+            # Deterministic pseudo-noise for natural charcoal felt/microsuede weave
+            hval = ((x * 374761393 + y * 668265263) ^ (x * y * 1274126177)) & 0xFFFF
+            n = (hval / 65535.0) - 0.5
+            weave = math.sin(x * 0.45) * math.cos(y * 0.45) * 0.5
+            delta = n * micro_grain + weave * variation
             idx = (y * w + x) * 4
-            if x < 6 or x >= w - 6 or y < 6 or y >= h - 6:
-                r, g, b = 0.72, 0.75, 0.78
-            elif x < 54:
-                r, g, b = 0.04, 0.16, 0.48
-            else:
-                r, g, b = 0.09, 0.10, 0.12
-            buf[idx] = r; buf[idx + 1] = g; buf[idx + 2] = b; buf[idx + 3] = 1.0
+            buf[idx] = max(0.015, min(0.35, r0 + delta))
+            buf[idx + 1] = max(0.015, min(0.35, g0 + delta))
+            buf[idx + 2] = max(0.015, min(0.35, b0 + delta))
+            buf[idx + 3] = 1.0
     img.pixels.foreach_set(buf)
     os.makedirs(TEX_DIR, exist_ok=True)
-    path = os.path.join(TEX_DIR, "showroom_plate.png")
+    path = os.path.join(TEX_DIR, filename)
     img.filepath_raw = path
     img.file_format = 'PNG'
     img.save()
@@ -227,22 +231,31 @@ def main():
     set_principled(mat_glass, base_color=(0.05, 0.07, 0.09, 1.0), metallic=0.05, roughness=0.05, alpha=0.36)
 
     mat_seat = bpy.data.materials.get("MAT_Seat_Leather") or bpy.data.materials.new("MAT_Seat_Leather")
-    set_principled(mat_seat, base_color=(0.065, 0.070, 0.080, 1.0), metallic=0.0, roughness=0.50)
+    set_principled(mat_seat, base_color=(0.048, 0.052, 0.058, 1.0), metallic=0.0, roughness=0.52)
 
     mat_int_dark = bpy.data.materials.get("MAT_Interior_Dark") or bpy.data.materials.new("MAT_Interior_Dark")
-    set_principled(mat_int_dark, base_color=(0.070, 0.075, 0.082, 1.0), metallic=0.0, roughness=0.56)
+    set_principled(mat_int_dark, base_color=(0.045, 0.048, 0.054, 1.0), metallic=0.0, roughness=0.56)
+
+    mat_door_leather = bpy.data.materials.get("MAT_Door_Leather") or bpy.data.materials.new("MAT_Door_Leather")
+    set_principled(mat_door_leather, base_color=(0.034, 0.036, 0.040, 1.0), metallic=0.0, roughness=0.54)
+
+    mat_door_trim = bpy.data.materials.get("MAT_Door_Trim") or bpy.data.materials.new("MAT_Door_Trim")
+    set_principled(mat_door_trim, base_color=(0.16, 0.165, 0.175, 1.0), metallic=0.78, roughness=0.30)
+
+    mat_steer_leather = bpy.data.materials.get("MAT_Steering_Leather") or bpy.data.materials.new("MAT_Steering_Leather")
+    set_principled(mat_steer_leather, base_color=(0.042, 0.045, 0.050, 1.0), metallic=0.0, roughness=0.55)
 
     mat_console_piano = bpy.data.materials.get("MAT_Console_Piano") or bpy.data.materials.new("MAT_Console_Piano")
-    set_principled(mat_console_piano, base_color=(0.032, 0.035, 0.040, 1.0), metallic=0.05, roughness=0.18, coat=0.7, coat_rough=0.12)
+    set_principled(mat_console_piano, base_color=(0.025, 0.028, 0.034, 1.0), metallic=0.05, roughness=0.16, coat=0.7, coat_rough=0.10)
 
     mat_headliner = bpy.data.materials.get("MAT_Headliner") or bpy.data.materials.new("MAT_Headliner")
     set_principled(mat_headliner, base_color=(0.13, 0.135, 0.145, 1.0), metallic=0.0, roughness=0.86)
 
     mat_plastic = bpy.data.materials.get("MAT_Plastic_Dark") or bpy.data.materials.new("MAT_Plastic_Dark")
-    set_principled(mat_plastic, base_color=(0.055, 0.060, 0.065, 1.0), metallic=0.0, roughness=0.64)
+    set_principled(mat_plastic, base_color=(0.036, 0.038, 0.042, 1.0), metallic=0.0, roughness=0.66)
 
     mat_charge_flap = bpy.data.materials.get("MAT_ChargePort_Flap") or bpy.data.materials.new("MAT_ChargePort_Flap")
-    set_principled(mat_charge_flap, base_color=(0.04, 0.042, 0.048, 1.0), metallic=0.10, roughness=0.10, coat=1.0, coat_rough=0.05)
+    set_principled(mat_charge_flap, base_color=(0.035, 0.038, 0.044, 1.0), metallic=0.10, roughness=0.10, coat=1.0, coat_rough=0.05)
 
     ui_img = generate_screen_ui_image()
     mat_screen = build_image_material("MAT_Screen_UI", ui_img, roughness=0.14, metallic=0.0, coat=0.4, emission_strength=0.85)
@@ -250,8 +263,11 @@ def main():
     wood_img = generate_wood_trim_image()
     mat_wood = build_image_material("MAT_Wood_Trim", wood_img, roughness=0.62, metallic=0.0)
 
-    plate_img = generate_showroom_plate_image()
-    mat_plate = build_image_material("MAT_Showroom_Plate", plate_img, roughness=0.32, metallic=0.45)
+    alc_img = generate_felt_grain_image("door_alcantara_felt", "door_alcantara_felt.png", (0.068, 0.070, 0.074), 0.006, 0.022)
+    mat_door_alcantara = build_image_material("MAT_Door_Alcantara", alc_img, roughness=0.93, metallic=0.0)
+
+    trunk_img = generate_felt_grain_image("trunk_carpet_felt", "trunk_carpet_felt.png", (0.078, 0.080, 0.084), 0.005, 0.026)
+    mat_trunk_carpet = build_image_material("MAT_Trunk_Carpet", trunk_img, roughness=0.94, metallic=0.0)
 
     for obj in bpy.data.objects:
         if obj.type != 'MESH':
@@ -267,7 +283,7 @@ def main():
             elif mn == "primary.002":
                 obj.data.materials[i] = mat_paint_jamb
             elif mn in ("movsteer_1.0.1", "mirror_inside.0"):
-                if "rear_bumper_movsteer" in obj.name:
+                if "rear_bumper_movsteer" in obj.name or obj.name == "aluminium_movsteer_1.0.1_0":
                     obj.data.materials[i] = mat_plastic
                 else:
                     obj.data.materials[i] = mat_chrome
@@ -276,28 +292,41 @@ def main():
             elif mn == "Seat_Leather_white.0":
                 obj.data.materials[i] = mat_seat
             elif mn == "aluminium2.0":
-                # OEM center console satin silver rails (Reference Image 9!)
-                if "aluminium2_" in obj.name:
+                if obj.name.startswith("door_") and "aluminium2" in obj.name:
+                    obj.data.materials[i] = mat_plastic
+                elif "aluminium2_" in obj.name:
                     obj.data.materials[i] = mat_alu_brushed
                 else:
                     obj.data.materials[i] = mat_int_dark
             elif mn == "Putih.0":
                 if "whiteleather" in obj.name:
                     obj.data.materials[i] = mat_headliner
+                elif obj.name.startswith("door_"):
+                    obj.data.materials[i] = mat_door_alcantara
                 else:
                     obj.data.materials[i] = mat_int_dark
             elif mn == "LCDs.0":
                 obj.data.materials[i] = mat_screen
-            elif mn in ("platnomor.1", "platnomor.2"):
-                obj.data.materials[i] = mat_plate
             elif mn in ("JUST_BLACK.0", "Plastic.0", "dvorright.0", "front_black.0", "black_lights.0", "hitam.0"):
                 if "black.002" in obj.name:
                     obj.data.materials[i] = mat_console_piano
+                elif obj.name.startswith("door_"):
+                    obj.data.materials[i] = mat_door_leather
                 else:
-                    set_principled(m, base_color=(0.055, 0.060, 0.068, 1.0), metallic=0.05, roughness=0.58)
+                    set_principled(m, base_color=(0.042, 0.045, 0.050, 1.0), metallic=0.04, roughness=0.60)
+            elif mn.startswith(("door_lf.", "door_rf.", "door_lr.", "door_rr.")):
+                obj.data.materials[i] = mat_door_leather
             elif mn == "movsteer_1.0.0":
-                # Steering wheel leather + OEM console leather trim
-                set_principled(m, base_color=(0.060, 0.064, 0.072, 1.0), metallic=0.0, roughness=0.52)
+                if obj.name.startswith("door_"):
+                    obj.data.materials[i] = mat_door_leather
+                else:
+                    set_principled(m, base_color=(0.045, 0.048, 0.054, 1.0), metallic=0.0, roughness=0.54)
+            elif mn == "MAT_Trunk_Carpet":
+                obj.data.materials[i] = mat_trunk_carpet
+            elif mn == "MAT_Steering_Leather":
+                obj.data.materials[i] = mat_steer_leather
+            elif mn == "MAT_Door_Trim":
+                obj.data.materials[i] = mat_door_trim
 
     # Assign our split OEM curved dash wood strip & OEM center console top lid materials
     wood_oem = bpy.data.objects.get("Interieur_OEM_Holz_Dekorleiste")
@@ -309,16 +338,6 @@ def main():
     if cons_oem and cons_oem.type == 'MESH':
         cons_oem.data.materials.clear()
         cons_oem.data.materials.append(mat_console_piano)
-
-    # Flush dark gloss charge port flap + dark plastic socket
-    flap = bpy.data.objects.get("Ladeport_Klappe")
-    if flap and flap.type == 'MESH':
-        flap.data.materials.clear()
-        flap.data.materials.append(mat_charge_flap)
-    sock = bpy.data.objects.get("Ladeport_Buchse")
-    if sock and sock.type == 'MESH':
-        sock.data.materials.clear()
-        sock.data.materials.append(mat_plastic)
 
     bpy.ops.outliner.orphans_purge(do_local_ids=True, do_linked_ids=True, do_recursive=True)
 

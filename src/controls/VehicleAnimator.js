@@ -234,8 +234,13 @@ export class VehicleAnimator {
     }
     if (this.model.openables.Klappe_Ladeport) {
       const l = this.model.openables.Klappe_Ladeport;
-      // Rotate upward and outward (+Z in Three.js around the top edge hinge of the left taillight triangle)
-      l.rotation.z = l.userData.baseRot.z + 1.58 * this.animValues.Klappe_Ladeport;
+      // Rotate upward and outward around local Z (hinge aligned to top taillight seam)
+      if (!l.userData.baseQuat) l.userData.baseQuat = l.quaternion.clone();
+      const qDelta = new THREE.Quaternion().setFromAxisAngle(
+        new THREE.Vector3(0, 0, 1),
+        +1.62 * this.animValues.Klappe_Ladeport
+      );
+      l.quaternion.copy(l.userData.baseQuat).multiply(qDelta);
     }
 
     // 5. Detachable Glass Roof (smooth lift + clean hide when fully detached)

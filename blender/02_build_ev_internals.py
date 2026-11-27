@@ -596,32 +596,32 @@ def build_frunk_and_thermal(grp_frunk, col, mats):
     # Outer skirt grid (left + right fender skirts + front apron + rear cowl apron around tub opening)
     # Tub opening: X[-0.46, +0.46] (front -1.96) -> X[-0.50, +0.50] (rear -1.36)
     ring_outer = [
-        (-0.54, -2.22, 0.565), (+0.54, -2.22, 0.565),
-        (+0.68, -2.02, 0.610), (+0.78, -1.72, 0.725),
-        (+0.84, -1.36, 0.810), (+0.85, -1.18, 0.835),
-        (-0.85, -1.18, 0.835), (-0.84, -1.36, 0.810),
-        (-0.78, -1.72, 0.725), (-0.68, -2.02, 0.610),
+        (-0.42, -2.09, 0.552), (+0.42, -2.09, 0.552),
+        (+0.53, -1.94, 0.582), (+0.66, -1.70, 0.692),
+        (+0.74, -1.42, 0.778), (+0.78, -1.18, 0.822),
+        (-0.78, -1.18, 0.822), (-0.74, -1.42, 0.778),
+        (-0.66, -1.70, 0.692), (-0.53, -1.94, 0.582),
     ]
     ring_rim = [
-        (-0.39, -1.97, 0.605), (+0.39, -1.97, 0.605),
-        (+0.46, -1.86, 0.640), (+0.48, -1.66, 0.720),
+        (-0.37, -1.94, 0.588), (+0.37, -1.94, 0.588),
+        (+0.45, -1.84, 0.630), (+0.48, -1.66, 0.715),
         (+0.48, -1.38, 0.785), (+0.44, -1.34, 0.795),
         (-0.44, -1.34, 0.795), (-0.48, -1.38, 0.785),
-        (-0.48, -1.66, 0.720), (-0.46, -1.86, 0.640),
+        (-0.48, -1.66, 0.715), (-0.45, -1.84, 0.630),
     ]
     ring_bot = [
-        (-0.33, -1.90, 0.445), (+0.33, -1.90, 0.445),
-        (+0.39, -1.81, 0.445), (+0.41, -1.65, 0.445),
+        (-0.33, -1.89, 0.445), (+0.33, -1.89, 0.445),
+        (+0.39, -1.80, 0.445), (+0.41, -1.65, 0.445),
         (+0.41, -1.42, 0.450), (+0.37, -1.39, 0.450),
         (-0.37, -1.39, 0.450), (-0.41, -1.42, 0.450),
-        (-0.41, -1.65, 0.445), (-0.39, -1.81, 0.445),
+        (-0.41, -1.65, 0.445), (-0.39, -1.80, 0.445),
     ]
     vo = [bm_tub.verts.new(p) for p in ring_outer]
     vr = [bm_tub.verts.new(p) for p in ring_rim]
     vb = [bm_tub.verts.new(p) for p in ring_bot]
 
-    # Side drop-skirts from ring_outer downward by 18cm so even at extreme side angles zero gaps show!
-    ring_skirt = [(p[0], p[1], p[2] - 0.16) for p in ring_outer]
+    # Tucked inner drop-skirts from ring_outer downward by 13cm (staying strictly inside bumper & headlights!)
+    ring_skirt = [(p[0] * 0.86, max(p[1], -2.01), p[2] - 0.13) for p in ring_outer]
     vs = [bm_tub.verts.new(p) for p in ring_skirt]
 
     bm_tub.faces.new(vb)
@@ -702,10 +702,216 @@ def build_frunk_and_thermal(grp_frunk, col, mats):
 
 
 # ==============================================================================
-# 6. SEALED TRUNK TUB, CCS2 CHARGE PORT, WHEEL ARCHES & AUTHENTIC 2020 INTERIOR
+# 6. SEALED TRUNK TUB, CCS2 CHARGE PORT, CAMERA SHROUD, DOOR PANELS & STEERING WHEEL
 # ==============================================================================
-def build_biw_and_interior(grp_struct, grp_int, grp_heck, col, mats):
-    # --- Body-in-White Rails & Crash Beams (kept strictly below trunk floor Z<=0.54!) ---
+def build_windshield_camera_shroud(grp_glasdach, col, mats):
+    """Compact trapezoidal Tesla 2020 triple-camera shroud hugging the upper windshield center."""
+    bm_cam = bmesh.new()
+    # Flush upper trapezoid hugging glass underside with wider top seal (zero light gaps at Y=-0.30)
+    top_ring = [
+        (-0.118, -0.304, 1.318), (+0.118, -0.304, 1.318),
+        (+0.068, -0.442, 1.276), (-0.068, -0.442, 1.276),
+    ]
+    bot_ring = [
+        (-0.112, -0.304, 1.284), (+0.112, -0.304, 1.284),
+        (+0.056, -0.436, 1.258), (-0.056, -0.436, 1.258),
+    ]
+    vt = [bm_cam.verts.new(p) for p in top_ring]
+    vb = [bm_cam.verts.new(p) for p in bot_ring]
+    bm_cam.faces.new((vt[0], vt[1], vt[2], vt[3]))
+    bm_cam.faces.new((vb[3], vb[2], vb[1], vb[0]))
+    for i in range(4):
+        j = (i + 1) % 4
+        bm_cam.faces.new((vt[i], vb[i], vb[j], vt[j]))
+
+    # Slim vertical rearview mirror mounting stalk behind the shroud (Y=-0.425, Z=1.224..1.262)
+    add_box(bm_cam, (0.0, -0.424, 1.244), (0.022, 0.018, 0.040), rot_euler=(0.18, 0, 0))
+    # 3 recessed triple-camera optical barrels facing forward (-Y) inside the upper cutout
+    for cx in (-0.030, 0.0, +0.030):
+        add_cylinder_between(bm_cam, (cx, -0.405, 1.282), (cx, -0.442, 1.274), 0.0085, 14)
+    make_mesh_obj("Interieur_Windschutzscheibe_Kamera", bm_cam, grp_glasdach, col, mat=mats["plastic_dark"], smooth=True)
+
+    bm_lens = bmesh.new()
+    for cx in (-0.030, 0.0, +0.030):
+        add_cylinder_between(bm_lens, (cx, -0.440, 1.274), (cx, -0.445, 1.273), 0.0068, 14)
+    make_mesh_obj("Interieur_Windschutzscheibe_Linsen", bm_lens, grp_glasdach, col, mat=mats["console_piano"])
+
+
+def build_steering_wheel(grp_int, col, mats):
+    """Authentic 2020 Model 3 3-spoke steering wheel keeping the OEM chrome Tesla 'T' untouched."""
+    C = Vector((0.419, -0.556, 0.818))
+    tilt = 0.2935  # 16.8 deg forward tilt matching OEM 'T' plane
+    u_vec = Vector((1.0, 0.0, 0.0))
+    v_vec = Vector((0.0, -math.sin(tilt), math.cos(tilt)))
+    w_vec = Vector((0.0, math.cos(tilt), math.sin(tilt)))
+
+    def pt(u, v, w):
+        return C + u_vec * u + v_vec * v + w_vec * w
+
+    # 1. Circular leather rim (R=0.172m, r=0.0175m) at w=-0.010
+    bm_rim = bmesh.new()
+    R_maj, r_min = 0.172, 0.0175
+    n_u, n_p = 48, 16
+    rings = []
+    for iu in range(n_u):
+        th = 2.0 * math.pi * iu / n_u
+        ct, st = math.cos(th), math.sin(th)
+        swell = 1.0 + (0.08 if 0.22 < st < 0.72 and abs(ct) > 0.65 else 0.0)
+        row = []
+        for ip in range(n_p):
+            ph = 2.0 * math.pi * ip / n_p
+            cp, sp = math.cos(ph), math.sin(ph)
+            rad = R_maj + (r_min * swell) * cp
+            row.append(bm_rim.verts.new(pt(rad * ct, rad * st, -0.010 + (r_min * swell) * sp)))
+        rings.append(row)
+    for iu in range(n_u):
+        r0 = rings[iu]; r1 = rings[(iu + 1) % n_u]
+        for ip in range(n_p):
+            bm_rim.faces.new((r0[ip], r0[(ip + 1) % n_p], r1[(ip + 1) % n_p], r1[ip]))
+    make_mesh_obj("Interieur_Lenkrad_Kranz", bm_rim, grp_int, col, mat=mats["steering_leather"], smooth=True)
+
+    # 2. Smooth Shield Airbag Pad (front face at w=+0.006m, flush behind OEM 'T' at w~+0.011m) + 3 spokes + column shroud
+    bm_body = bmesh.new()
+    pad_base = [
+        (0.0, +0.060), (+0.032, +0.058), (+0.058, +0.044), (+0.068, +0.016),
+        (+0.054, -0.022), (+0.036, -0.060), (+0.018, -0.067), (0.0, -0.068),
+        (-0.018, -0.067), (-0.036, -0.060), (-0.054, -0.022), (-0.068, +0.016),
+        (-0.058, +0.044), (-0.032, +0.058),
+    ]
+    pad_slices = [
+        (1.04, -0.042), (1.02, -0.016), (0.97, -0.002), (0.91, +0.0045), (0.76, +0.0065)
+    ]
+    s_rings = []
+    for sc, w_val in pad_slices:
+        s_rings.append([bm_body.verts.new(pt(pu * sc, pv * sc, w_val)) for pu, pv in pad_base])
+    for si in range(len(s_rings) - 1):
+        ra, rb = s_rings[si], s_rings[si + 1]
+        for k in range(len(pad_base)):
+            kn = (k + 1) % len(pad_base)
+            bm_body.faces.new((ra[k], ra[kn], rb[kn], rb[k]))
+    bm_body.faces.new(list(reversed(s_rings[0])))
+    bm_body.faces.new(s_rings[-1])
+
+    # Left & right horizontal spokes
+    for usign in (+1.0, -1.0):
+        sp_u = [usign * 0.052, usign * 0.095, usign * 0.132, usign * 0.164]
+        sp_h = [0.024, 0.023, 0.021, 0.018]
+        sp_w_f = [-0.002, -0.002, -0.003, -0.005]
+        sp_w_b = [-0.032, -0.028, -0.024, -0.022]
+        sp_rings = []
+        for u_val, hh, wf, wb in zip(sp_u, sp_h, sp_w_f, sp_w_b):
+            prof = [
+                (u_val, +hh * 0.72, wf), (u_val, +hh, (wf + wb) * 0.35),
+                (u_val, +hh * 0.72, wb), (u_val, -hh * 0.72, wb),
+                (u_val, -hh, (wf + wb) * 0.35), (u_val, -hh * 0.72, wf),
+            ]
+            if usign < 0:
+                prof = list(reversed(prof))
+            sp_rings.append([bm_body.verts.new(pt(pu, pv, pw)) for pu, pv, pw in prof])
+        for si in range(len(sp_rings) - 1):
+            ra, rb = sp_rings[si], sp_rings[si + 1]
+            for k in range(len(ra)):
+                kn = (k + 1) % len(ra)
+                bm_body.faces.new((ra[k], ra[kn], rb[kn], rb[k]))
+        bm_body.faces.new(sp_rings[-1])
+
+    # Lower 6-o'clock spoke dark center leather insert (v = -0.054 .. -0.158)
+    bot_v = [-0.054, -0.105, -0.158]
+    bot_hw = [0.030, 0.025, 0.019]
+    bot_wf = [0.002, -0.002, -0.004]
+    bot_wb = [-0.032, -0.026, -0.022]
+    b_rings = []
+    for bv, bhw, wf, wb in zip(bot_v, bot_hw, bot_wf, bot_wb):
+        prof = [
+            (-bhw * 0.80, bv, wf), (-bhw, bv, (wf + wb) * 0.4), (-bhw * 0.80, bv, wb),
+            (+bhw * 0.80, bv, wb), (+bhw, bv, (wf + wb) * 0.4), (+bhw * 0.80, bv, wf),
+        ]
+        b_rings.append([bm_body.verts.new(pt(pu, pv, pw)) for pu, pv, pw in prof])
+    for si in range(len(b_rings) - 1):
+        ra, rb = b_rings[si], b_rings[si + 1]
+        for k in range(len(ra)):
+            kn = (k + 1) % len(ra)
+            bm_body.faces.new((ra[k], ra[kn], rb[kn], rb[k]))
+    bm_body.faces.new(b_rings[-1])
+
+    add_cylinder_between(bm_body, pt(0, 0, -0.035), pt(0, 0, -0.175), 0.052, 20)
+    make_mesh_obj("Interieur_Lenkrad_Airbag_Speichen", bm_body, grp_int, col, mat=mats["steering_leather"], smooth=True)
+
+    # 3. Flush Continuous Sculpted Satin-Silver U-Channel Molding (no thick bumpy pipes!)
+    u_ctrl = [
+        pt(+0.118, -0.023, -0.004), pt(+0.088, -0.024, -0.003), pt(+0.062, -0.027, -0.002),
+        pt(+0.044, -0.042, -0.002), pt(+0.034, -0.072, -0.002), pt(+0.029, -0.118, -0.004),
+        pt(+0.024, -0.156, -0.006), pt(+0.012, -0.165, -0.006), pt(-0.012, -0.165, -0.006),
+        pt(-0.024, -0.156, -0.006), pt(-0.029, -0.118, -0.004), pt(-0.034, -0.072, -0.002),
+        pt(-0.044, -0.042, -0.002), pt(-0.062, -0.027, -0.002), pt(-0.088, -0.024, -0.003),
+        pt(-0.118, -0.023, -0.004),
+    ]
+    build_curve_tube("Interieur_Lenkrad_Silberblende", [(p.x, p.y, p.z) for p in u_ctrl], 0.0036, mats["alu_brushed"], grp_int, col, bevel_res=3, res_u=14)
+
+    # 4. Monochrome Dark Charcoal Circular Scroll Dishes & Vertical Rollers
+    bm_dish = bmesh.new()
+    bm_roll = bmesh.new()
+    for su in (+0.104, -0.104):
+        sv = +0.001
+        add_cylinder_between(bm_dish, pt(su, sv, -0.008), pt(su, sv, -0.0012), 0.0155, 22)
+        add_cylinder_between(bm_roll, pt(su - 0.0042, sv, +0.0015), pt(su + 0.0042, sv, +0.0015), 0.0078, 18)
+    make_mesh_obj("Interieur_Lenkrad_Scroll_Gehaeuse", bm_dish, grp_int, col, mat=mats["plastic_dark"])
+    make_mesh_obj("Interieur_Lenkrad_Scrollraeder", bm_roll, grp_int, col, mat=mats["rubber_dark"])
+
+
+def build_door_interior_details(col, mats):
+    """Authentic 2020 Model 3 door trim: contoured curved trim strip, 4/1 matte window pod (no mirror joystick), red reflector."""
+    # Exact curved trim spline points from measured door_lf_Putih / door_lr_Putih top border
+    door_specs = [
+        ("Tuer_VL", +1.0, True,  0.750, -0.41, 0.594, [(0.776, -0.74, 0.756), (0.742, -0.58, 0.766), (0.740, -0.04, 0.793)], (-0.90, 0.415)),
+        ("Tuer_VR", -1.0, False, 0.750, -0.41, 0.594, [(-0.776, -0.74, 0.756), (-0.742, -0.58, 0.766), (-0.740, -0.04, 0.793)], (-0.90, 0.415)),
+        ("Tuer_HL", +1.0, False, 0.715,  0.65, 0.652, [(0.744, 0.27, 0.800), (0.710, 0.42, 0.816), (0.694, 0.94, 0.858)], None),
+        ("Tuer_HR", -1.0, False, 0.715,  0.65, 0.652, [(-0.744, 0.27, 0.800), (-0.710, 0.42, 0.816), (-0.694, 0.94, 0.858)], None),
+    ]
+    bpy.context.view_layer.update()
+
+    for door_name, side, is_driver, x_in, y_sw, z_sw, trim_pts, refl_yz in door_specs:
+        door_emp = bpy.data.objects.get(door_name)
+        if not door_emp:
+            continue
+
+        # 1. Flush matte-black window switch pod ONLY (4 switches for driver, 1 for others, NO floating block!)
+        bm_pod = bmesh.new()
+        pod_len = 0.070 if is_driver else 0.030
+        pod_w = 0.030 if is_driver else 0.022
+        add_box(bm_pod, (side * (x_in + 0.008), y_sw, z_sw), (pod_w, pod_len, 0.009), rot_euler=(0.03, 0, 0))
+        if is_driver:
+            for r_off in (-0.0065, +0.0065):
+                for c_off in (-0.015, +0.015):
+                    add_box(bm_pod, (side * (x_in + 0.008) - side * r_off, y_sw + c_off, z_sw + 0.0055), (0.0085, 0.017, 0.004))
+        else:
+            add_box(bm_pod, (side * (x_in + 0.008), y_sw, z_sw + 0.0055), (0.009, 0.017, 0.004))
+        make_mesh_obj(door_name + "_Schalter_Oeffner", bm_pod, None, col, mat=mats["plastic_dark"], smooth=False)
+        obj_pod = bpy.data.objects.get(door_name + "_Schalter_Oeffner")
+        mw = obj_pod.matrix_world.copy()
+        obj_pod.parent = door_emp
+        obj_pod.matrix_world = mw
+
+        # 2. Contoured subtle satin gunmetal trim tube hugging the door curvature seamlessly
+        obj_tr = build_curve_tube(door_name + "_Zierleiste", trim_pts, 0.0042, mats["door_trim"], None, col, bevel_res=2, res_u=12)
+        mw = obj_tr.matrix_world.copy()
+        obj_tr.parent = door_emp
+        obj_tr.matrix_world = mw
+
+        # 3. Red door-edge safety reflector on lower rear door corner (front doors)
+        if refl_yz is not None:
+            ry, rz = refl_yz
+            bm_ref = bmesh.new()
+            add_box(bm_ref, (side * 0.778, ry, rz), (0.012, 0.016, 0.036))
+            make_mesh_obj(door_name + "_Reflektor", bm_ref, None, col, mat=mats["red_terminal"], smooth=False)
+            obj_ref = bpy.data.objects.get(door_name + "_Reflektor")
+            mw = obj_ref.matrix_world.copy()
+            obj_ref.parent = door_emp
+            obj_ref.matrix_world = mw
+
+
+def build_biw_and_interior(grp_struct, grp_int, grp_glasdach, col, mats):
+    # --- Body-in-White Rails & Crash Beams (kept strictly below trunk floor Z<=0.52!) ---
     bm_biw = bmesh.new()
     add_box(bm_biw, (0.0, -2.06, 0.37), (1.06, 0.06, 0.08))
     for sx in (-0.48, +0.48):
@@ -719,73 +925,153 @@ def build_biw_and_interior(grp_struct, grp_int, grp_heck, col, mats):
     add_box(bm_biw, (0.0, -1.08, 0.54), (1.42, 0.04, 0.50))
     make_mesh_obj("Struktur_Rohkarosserie_BIW", bm_biw, grp_struct, col, mat=mats["steel_biw"], smooth=False)
 
-    # --- 100% Sealed Carpeted Trunk Tub (Reference Image 7: no wall, no gaps!) ---
+    # --- 100% Sealed Carpeted Sedan Trunk Tub (Reference Image 11: smooth contoured felt cavity, zero hinge-corner gaps!) ---
     bm_trunk = bmesh.new()
-    # Contoured trunk floor & side walls matching body_primary_0 inner width (0.78 -> 0.52 over arches -> 0.72 pockets -> 0.55 sill)
-    # 5 cross-section floor/sidewall stations along Y:
-    # (y, x_half, z_floor, z_top)
-    stations = [
-        (1.16, 0.74, 0.57, 0.94),  # rear seat bulkhead
-        (1.42, 0.54, 0.57, 0.92),  # inward over rear wheel arch
-        (1.68, 0.55, 0.57, 0.91),  # behind arch
-        (1.88, 0.70, 0.57, 0.87),  # side pocket recess
-        (2.12, 0.56, 0.60, 0.73),  # rear trunk sill
+    # (y, x_inner_wall, x_upper_lip, x_outer_flange, z_floor, z_shoulder, z_lip, _unused)
+    # Note z_lip raised to match body_primary_0 opening Z=1.22@1.52 -> 1.11@1.64 -> 1.07@1.76 -> 1.02@1.90!
+    trunk_stations = [
+        (1.18, 0.66, 0.56, 0.76, 0.585, 0.88, 1.04, 1.04),  # 0: rear seatback base
+        (1.36, 0.60, 0.55, 0.76, 0.585, 0.85, 1.24, 1.24),  # 1: upper parcel shelf & C-pillar seal
+        (1.52, 0.54, 0.55, 0.76, 0.585, 0.82, 1.22, 1.22),  # 2: trunk hinge front edge (full seal up to Z=1.22!)
+        (1.64, 0.55, 0.62, 0.76, 0.585, 0.81, 1.11, 1.11),  # 3: transition behind arch
+        (1.76, 0.61, 0.63, 0.76, 0.585, 0.79, 1.07, 1.07),  # 4: mid pocket
+        (1.90, 0.65, 0.64, 0.76, 0.585, 0.76, 1.02, 1.02),  # 5: rear pocket
+        (2.01, 0.62, 0.68, 0.75, 0.585, 0.72, 0.96, 0.96),  # 6: tapering to rear rim
+        (2.10, 0.56, 0.58, 0.64, 0.585, 0.66, 0.73, 0.73),  # 7: rear trunk sill lip
     ]
-    st_verts = []
-    for y, xh, zf, zt in stations:
-        # 4 profile points per station: top-left, bot-left, bot-right, top-right (left=+X, right=-X)
-        st_verts.append([
-            bm_trunk.verts.new((+xh, y, zt)),
-            bm_trunk.verts.new((+xh, y, zf)),
-            bm_trunk.verts.new((-xh, y, zf)),
-            bm_trunk.verts.new((-xh, y, zt)),
-        ])
-    for i in range(len(stations) - 1):
-        a = st_verts[i]; b = st_verts[i + 1]
-        # Left wall, Floor, Right wall
-        bm_trunk.faces.new((a[0], a[1], b[1], b[0]))
-        bm_trunk.faces.new((a[1], a[2], b[2], b[1]))
-        bm_trunk.faces.new((a[2], a[3], b[3], b[2]))
-    # Close front rear-seat bulkhead wall (station 0) + 60/40 center split seam
-    bm_trunk.faces.new((st_verts[0][0], st_verts[0][3], st_verts[0][2], st_verts[0][1]))
-    # Close upper parcel shelf underside (station 0 top to station 1..2 top)
-    bm_trunk.faces.new((st_verts[0][0], st_verts[1][0], st_verts[1][3], st_verts[0][3]))
-    # Close rear sill vertical drop wall down to bumper/underbody
-    sill_bot_l = bm_trunk.verts.new((+0.56, 2.12, 0.42))
-    sill_bot_r = bm_trunk.verts.new((-0.56, 2.12, 0.42))
-    bm_trunk.faces.new((st_verts[-1][1], sill_bot_l, sill_bot_r, st_verts[-1][2]))
-    # Side wings closing pocket openings cleanly inside outer quarter panels (never poking outside taillights!)
-    for xsign in (+1.0, -1.0):
-        add_box(bm_trunk, (xsign * 0.64, 1.56, 0.74), (0.20, 0.24, 0.30))
-        add_box(bm_trunk, (xsign * 0.63, 1.92, 0.71), (0.14, 0.16, 0.22))
 
-    bmesh.ops.solidify(bm_trunk, geom=bm_trunk.faces[:], thickness=0.010)
-    # Molded trunk floor mat ribs
-    for rx in range(-4, 5):
-        add_box(bm_trunk, (rx * 0.085, 1.66, 0.580), (0.018, 0.68, 0.005))
+    st_rings = []
+    for y, xw, xlip, xfl, zf, zs, zlip, _ in trunk_stations:
+        pts = [
+            (+xfl, y, zlip - 0.02),
+            (+xlip, y, zlip),
+            (+xw, y, zs),
+            (+xw, y, zf),
+            (-xw, y, zf),
+            (-xw, y, zs),
+            (-xlip, y, zlip),
+            (-xfl, y, zlip - 0.02),
+        ]
+        st_rings.append([bm_trunk.verts.new(p) for p in pts])
+
+    for i in range(len(st_rings) - 1):
+        a, b = st_rings[i], st_rings[i + 1]
+        for k in range(7):
+            bm_trunk.faces.new((a[k], b[k], b[k + 1], a[k + 1]))
+
+    # Close reclined rear seatback bulkhead at front (Y = 1.18 -> 1.12 at top)
+    sb_top_l = bm_trunk.verts.new((+0.56, 1.12, 1.04))
+    sb_top_r = bm_trunk.verts.new((-0.56, 1.12, 1.04))
+    bm_trunk.faces.new((st_rings[0][3], st_rings[0][4], st_rings[0][5], sb_top_r, sb_top_l, st_rings[0][2]))
+    # Close forward upper parcel-shelf ceiling & front bulkhead corners cleanly (stations 0..2)
+    bm_trunk.faces.new((st_rings[0][1], sb_top_l, sb_top_r, st_rings[0][6]))
+    for idx_a, idx_b in [(0, 1), (1, 2)]:
+        a, b = st_rings[idx_a], st_rings[idx_b]
+        bm_trunk.faces.new((a[1], b[1], b[6], a[6]))
+    # Vertical baffle drop closing the parcel-shelf front rim at Y=1.52..1.58 down to ceiling Z=1.06
+    # PLUS sealed upper corner pockets under the open trunk hinges so ZERO sky shows!
+    for xsign in (+1.0, -1.0):
+        add_box(bm_trunk, (xsign * 0.65, 1.54, 1.06), (0.22, 0.24, 0.30))
+
+    # Close rear trunk sill vertical drop wall down behind rear bumper (station 7)
+    sill_bot_l = bm_trunk.verts.new((+0.58, 2.10, 0.44))
+    sill_bot_r = bm_trunk.verts.new((-0.58, 2.10, 0.44))
+    bm_trunk.faces.new((st_rings[-1][3], sill_bot_l, sill_bot_r, st_rings[-1][4]))
+    bm_trunk.faces.new((st_rings[-1][2], st_rings[-1][1], st_rings[-1][0], sill_bot_l))
+    bm_trunk.faces.new((st_rings[-1][5], sill_bot_r, st_rings[-1][7], st_rings[-1][6]))
+
+    # Low flush left-side cubby divider matching Image 11 (tucked cleanly into pocket)
+    add_box(bm_trunk, (+0.535, 1.88, 0.635), (0.014, 0.30, 0.10))
+    # Subtle 60/40 rear seatback vertical seam + sub-trunk floor panel seam
+    add_box(bm_trunk, (+0.12, 1.15, 0.81), (0.008, 0.010, 0.42), rot_euler=(-0.14, 0, 0))
+    add_box(bm_trunk, (0.0, 1.84, 0.586), (0.84, 0.42, 0.004))
     make_mesh_obj("Struktur_Kofferraumwanne", bm_trunk, grp_struct, col, mat=mats["trunk_carpet"], smooth=False)
 
-    # --- Recessed European CCS2 / Type-2 Charge Port Socket + Curved Hinge Arm (Reference Image 3) ---
-    # Housing sits cleanly behind Klappe_Ladeport (extracted OEM triangular wing at X~0.78, Y~1.88, Z~0.85)
+    # Dark trunk sill scuff plate + rubber trunk weatherstrip seal along opening rim
+    bm_sill = bmesh.new()
+    add_box(bm_sill, (0.0, 2.095, 0.592), (1.06, 0.042, 0.012))
+    add_box(bm_sill, (0.0, 2.100, 0.594), (0.075, 0.052, 0.016))
+    for i in range(2, len(trunk_stations) - 1):
+        y0, _xw0, xl0, _xf0, _zf0, _zs0, zl0, _ = trunk_stations[i]
+        y1, _xw1, xl1, _xf1, _zf1, _zs1, zl1, _ = trunk_stations[i + 1]
+        add_cylinder_between(bm_sill, (+xl0, y0, zl0), (+xl1, y1, zl1), 0.011, 8)
+        add_cylinder_between(bm_sill, (-xl0, y0, zl0), (-xl1, y1, zl1), 0.011, 8)
+    add_cylinder_between(bm_sill, (+0.58, 2.10, 0.73), (+0.45, 2.12, 0.60), 0.011, 8)
+    add_cylinder_between(bm_sill, (-0.58, 2.10, 0.73), (-0.45, 2.12, 0.60), 0.011, 8)
+    add_cylinder_between(bm_sill, (+0.45, 2.12, 0.60), (-0.45, 2.12, 0.60), 0.011, 8)
+    add_cylinder_between(bm_sill, (+0.55, 1.52, 1.22), (-0.55, 1.52, 1.22), 0.011, 8)
+    make_mesh_obj("Struktur_Kofferraum_Dichtung", bm_sill, grp_struct, col, mat=mats["plastic_dark"])
+
+    # --- Recessed European CCS2 / Type-2 Charge Port Cavity + Animated Curved Hinge Arm (Reference Images 3 & 4) ---
+    tf = Vector((0.808, 1.750, 0.930))
+    tr = Vector((0.754, 1.960, 0.927))
+    br = Vector((0.816, 1.956, 0.788))
+    inboard_front = Vector((-0.010, -0.002, 0.0))
+    inboard_back  = Vector((-0.055, -0.012, 0.0))
+
     bm_cp_bg = bmesh.new()
-    # Matte black triangular inner housing recessed slightly inboard (X = 0.750..0.775)
-    add_box(bm_cp_bg, (0.762, 1.885, 0.848), (0.026, 0.145, 0.092), rot_euler=(0.0, 0.0, -0.32))
+    f0 = bm_cp_bg.verts.new(tf + inboard_front)
+    f1 = bm_cp_bg.verts.new(tr + inboard_front)
+    f2 = bm_cp_bg.verts.new(br + inboard_front)
+    b0 = bm_cp_bg.verts.new(tf + inboard_back)
+    b1 = bm_cp_bg.verts.new(tr + inboard_back)
+    b2 = bm_cp_bg.verts.new(br + inboard_back)
+    bm_cp_bg.faces.new((f0, f2, f1))
+    bm_cp_bg.faces.new((b0, b1, b2))
+    bm_cp_bg.faces.new((f0, f1, b1, b0))
+    bm_cp_bg.faces.new((f1, f2, b2, b1))
+    bm_cp_bg.faces.new((f2, f0, b0, b2))
     make_mesh_obj("Ladeport_Buchse_Gehaeuse", bm_cp_bg, grp_struct, col, mat=mats["plastic_dark"], smooth=False)
 
-    bm_ccs = bmesh.new()
-    # Upper Type-2 7-pin circular socket + Lower CCS2 2-pin DC socket pointing outward (+X)
-    t2_c = Vector((0.775, 1.900, 0.870))
-    dc_c = Vector((0.775, 1.900, 0.822))
-    add_cylinder_between(bm_ccs, t2_c - Vector((0.012, 0, 0)), t2_c + Vector((0.010, 0, 0)), 0.022, 16)
-    add_cylinder_between(bm_ccs, dc_c - Vector((0.012, 0, 0)), dc_c + Vector((0.010, 0, 0)), 0.016, 14)
-    make_mesh_obj("Ladeport_CCS2_Buchse", bm_ccs, grp_struct, col, mat=mats["steel_dark"])
+    # Barycentric helpers guaranteed to sit cleanly proud on the triangular front plate!
+    def tri_pt(wt, wr, wb):
+        return (tf + inboard_front) * wt + (tr + inboard_front) * wr + (br + inboard_front) * wb
 
-    # Curved hinge arm attached to Klappe_Ladeport (pivots upward with flap!)
+    bm_ccs = bmesh.new()
+    norm_cp = Vector((0.972, 0.236, 0.0))
+    # Upper Type-2 socket collar + dark matte CCS2 DC lower protective cap below it
+    p_upper = tri_pt(0.16, 0.50, 0.34)
+    p_lower = tri_pt(0.10, 0.22, 0.68)
+    # Recessed dark Type-2 collar (no protruding pin studs!) + CCS2 lower protective oval flap cap
+    add_cylinder_between(bm_ccs, p_upper - norm_cp * 0.008, p_upper + norm_cp * 0.008, 0.023, 20)
+    add_cylinder_between(bm_ccs, p_lower - norm_cp * 0.008, p_lower + norm_cp * 0.007, 0.018, 18)
+    make_mesh_obj("Ladeport_CCS2_Buchse", bm_ccs, grp_struct, col, mat=mats["rubber_dark"])
+
+    # Small glowing ice-blue Tesla 'T' charge status LED on left/forward side of recessed plate
+    bm_led = bmesh.new()
+    p_led = tri_pt(0.55, 0.25, 0.20)
+    add_box(bm_led, p_led + norm_cp * 0.004, (0.004, 0.013, 0.003), rot_euler=(0, 0, 0.238))
+    add_box(bm_led, p_led + norm_cp * 0.004 - Vector((0, 0, 0.006)), (0.004, 0.0035, 0.012), rot_euler=(0, 0, 0.238))
+    make_mesh_obj("Ladeport_Status_LED", bm_led, grp_struct, col, mat=mats["charge_led"], smooth=False)
+
+    # Continuous curved C-shaped black hinge arm parented to Klappe_Ladeport bridging seam -> inside wing
     klappe_ladeport = bpy.data.objects.get("Klappe_Ladeport")
     if klappe_ladeport:
+        arm_pts = [
+            (-0.026, -0.032, +0.004),
+            (-0.034, -0.032, -0.012),
+            (-0.028, -0.032, -0.034),
+            (-0.010, -0.032, -0.056),
+            (+0.004, -0.032, -0.064),
+        ]
         bm_arm = bmesh.new()
-        add_box(bm_arm, (-0.012, 0.02, -0.04), (0.010, 0.016, 0.065), rot_euler=(0.0, 0.18, 0.0))
-        make_mesh_obj("Ladeport_Scharnierarm", bm_arm, klappe_ladeport, col, mat=mats["plastic_dark"], smooth=False)
+        hw_arm = 0.009
+        t_arm = 0.0045
+        a_rings = []
+        for ax, ay, az in arm_pts:
+            a_rings.append([
+                bm_arm.verts.new((ax - t_arm, ay - hw_arm, az)),
+                bm_arm.verts.new((ax + t_arm, ay - hw_arm, az)),
+                bm_arm.verts.new((ax + t_arm, ay + hw_arm, az)),
+                bm_arm.verts.new((ax - t_arm, ay + hw_arm, az)),
+            ])
+        for i in range(len(a_rings) - 1):
+            ra, rb = a_rings[i], a_rings[i + 1]
+            for k in range(4):
+                bm_arm.faces.new((ra[k], ra[(k + 1) % 4], rb[(k + 1) % 4], rb[k]))
+        bm_arm.faces.new(list(reversed(a_rings[0])))
+        bm_arm.faces.new(a_rings[-1])
+        make_mesh_obj("Ladeport_Scharnierarm", bm_arm, klappe_ladeport, col, mat=mats["plastic_dark"], smooth=True)
 
     # --- Thick Seamless Wheel Arch Liners (no gaps!) ---
     bm_lin = bmesh.new()
@@ -812,25 +1098,14 @@ def build_biw_and_interior(grp_struct, grp_int, grp_heck, col, mats):
     add_box(bm_floor, (0.0, -0.04, 0.305), (1.44, 2.02, 0.020))
     add_box(bm_floor, (0.0, +0.82, 0.370), (1.40, 0.42, 0.020))
     add_box(bm_floor, (0.0, -0.34, 0.40), (0.24, 0.92, 0.17))
-    # Dark footwell firewall liner behind OEM pedals (Y = -1.07) so light grey sky never shines through
     add_box(bm_floor, (+0.40, -1.07, 0.56), (0.62, 0.025, 0.48))
     add_box(bm_floor, (-0.40, -1.07, 0.56), (0.62, 0.025, 0.48))
     make_mesh_obj("Interieur_Bodenwanne_Geschlossen", bm_floor, grp_int, col, mat=mats["carpet_dark"], smooth=False)
 
-    # --- Flush Recessed Dark Vertically-Ribbed Steering Scroll Wheels (embedded into spoke surface Y=-0.546!) ---
-    # OEM steering spoke front face is at Y = -0.544 (L) and -0.546 (R), Z = 0.822
-    # NO floating T (OEM movsteer_1.0.1 is kept!), NO silver bubbles, NO extra stalks!
-    bm_scroll = bmesh.new()
-    for sx, sy in [(+0.515, -0.546), (+0.323, -0.547)]:
-        # Dark satin-black bezel recess + tiny vertical ribbed roller (r=0.007m) sitting half-flush inside spoke
-        add_box(bm_scroll, (sx, sy - 0.001, 0.822), (0.018, 0.007, 0.022), rot_euler=(0.38, 0, 0))
-        add_cylinder_between(
-            bm_scroll,
-            (sx - 0.0045, sy + 0.002, 0.822),
-            (sx + 0.0045, sy + 0.002, 0.822),
-            0.0068, 14
-        )
-    make_mesh_obj("Interieur_Lenkrad_Scrollraeder", bm_scroll, grp_int, col, mat=mats["interior_dark"])
+    # --- Build Compact Camera Shroud, Authentic Steering Wheel & All 4 Door Interior Details ---
+    build_windshield_camera_shroud(grp_glasdach, col, mats)
+    build_steering_wheel(grp_int, col, mats)
+    build_door_interior_details(col, mats)
 
 
 def assert_clearances():
@@ -868,7 +1143,28 @@ def assert_clearances():
                     if p.z > hz - 0.008:
                         raise AssertionError(f"Hood clash in {check_name}: p={p[:]} vs hood minZ={hz:.3f}")
 
-    print("CLEARANCE ASSERTIONS PASSED: 0 battery cabin intrusions, 0 hood clashes!")
+    # Verify Frunk_Wanne front-outer apron stays cleanly inside front bumper & headlight envelope
+    frunk = bpy.data.objects.get("Frunk_Wanne")
+    if frunk:
+        mw_f = frunk.matrix_world
+        for v in frunk.data.vertices:
+            p = mw_f @ v.co
+            if p.y < -1.88:
+                if p.y < -2.11 or (abs(p.x) > 0.56 and p.y < -1.88):
+                    raise AssertionError(f"Frunk_Wanne too wide/forward at front {p[:]}")
+                if p.z > 0.605:
+                    raise AssertionError(f"Frunk_Wanne too high under front bumper/lights at {p[:]}")
+
+    # Verify Struktur_Kofferraumwanne stays inside outer rear quarter panels & bumper
+    trunk = bpy.data.objects.get("Struktur_Kofferraumwanne")
+    if trunk:
+        mw_t = trunk.matrix_world
+        for v in trunk.data.vertices:
+            p = mw_t @ v.co
+            if abs(p.x) > 0.80 or p.y > 2.16:
+                raise AssertionError(f"Struktur_Kofferraumwanne pokes outside rear bounds at {p[:]}")
+
+    print("CLEARANCE ASSERTIONS PASSED: 0 battery/hood/frunk/trunk clashes!")
 
 
 def main():
@@ -903,13 +1199,17 @@ def main():
         "steel_dark": ensure_mat("MAT_Steel_Dark", (0.14, 0.15, 0.17, 1.0), metallic=0.80, roughness=0.42),
         "steel_biw": ensure_mat("MAT_Steel_BIW", (0.28, 0.31, 0.35, 1.0), metallic=0.75, roughness=0.44),
         "spring": ensure_mat("MAT_Spring_Coil", (0.08, 0.09, 0.10, 1.0), metallic=0.40, roughness=0.38),
-        "rubber_dark": ensure_mat("MAT_Rubber_Dark", (0.05, 0.05, 0.055, 1.0), metallic=0.0, roughness=0.82),
-        "plastic_dark": ensure_mat("MAT_Plastic_Dark", (0.050, 0.054, 0.060, 1.0), metallic=0.0, roughness=0.68),
+        "rubber_dark": ensure_mat("MAT_Rubber_Dark", (0.032, 0.034, 0.038, 1.0), metallic=0.0, roughness=0.84),
+        "plastic_dark": ensure_mat("MAT_Plastic_Dark", (0.036, 0.038, 0.042, 1.0), metallic=0.0, roughness=0.68),
         "plastic_translucent": ensure_mat("MAT_Superbottle", (0.76, 0.78, 0.80, 1.0), metallic=0.0, roughness=0.38),
         "red_terminal": ensure_mat("MAT_Terminal_Red", (0.78, 0.05, 0.04, 1.0), metallic=0.0, roughness=0.40),
-        "carpet_dark": ensure_mat("MAT_Carpet_Dark", (0.042, 0.045, 0.050, 1.0), metallic=0.0, roughness=0.92),
-        "trunk_carpet": ensure_mat("MAT_Trunk_Carpet", (0.085, 0.090, 0.098, 1.0), metallic=0.0, roughness=0.88),
-        "interior_dark": ensure_mat("MAT_Interior_Dark", (0.065, 0.070, 0.078, 1.0), metallic=0.0, roughness=0.54),
+        "carpet_dark": ensure_mat("MAT_Carpet_Dark", (0.035, 0.037, 0.040, 1.0), metallic=0.0, roughness=0.92),
+        "trunk_carpet": ensure_mat("MAT_Trunk_Carpet", (0.072, 0.075, 0.080, 1.0), metallic=0.0, roughness=0.94),
+        "interior_dark": ensure_mat("MAT_Interior_Dark", (0.045, 0.048, 0.054, 1.0), metallic=0.0, roughness=0.56),
+        "steering_leather": ensure_mat("MAT_Steering_Leather", (0.042, 0.045, 0.050, 1.0), metallic=0.0, roughness=0.56),
+        "door_trim": ensure_mat("MAT_Door_Trim", (0.14, 0.145, 0.155, 1.0), metallic=0.78, roughness=0.32),
+        "console_piano": ensure_mat("MAT_Console_Piano", (0.025, 0.028, 0.034, 1.0), metallic=0.05, roughness=0.14),
+        "charge_led": ensure_mat("MAT_Charge_LED", (0.45, 0.78, 1.0, 1.0), metallic=0.0, roughness=0.20, emission=(0.45, 0.78, 1.0, 1.0)),
     }
 
     build_18_aero_wheels(bpy.data.objects["GRP_Raeder"], col, mats["tire"], mats["rim"], mats["rim_dark"], mats["cap_black"], mats["logo_silver"])
@@ -918,7 +1218,7 @@ def main():
     build_hv_battery(bpy.data.objects["GRP_HV_Batterie"], col, mats)
     build_rwd_drive_unit(bpy.data.objects["GRP_Antrieb_RWD"], col, mats)
     build_frunk_and_thermal(bpy.data.objects["GRP_Frunk_Thermomanagement"], col, mats)
-    build_biw_and_interior(bpy.data.objects["GRP_Karosserie_Struktur"], bpy.data.objects["GRP_Interieur"], bpy.data.objects["GRP_Karosserie_Heck"], col, mats)
+    build_biw_and_interior(bpy.data.objects["GRP_Karosserie_Struktur"], bpy.data.objects["GRP_Interieur"], bpy.data.objects["GRP_Glasdach"], col, mats)
 
     stag = bpy.data.collections.get("STAGING_Battery_Raw")
     if stag and len(stag.objects) == 0:
