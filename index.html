@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tesla Model 3 Standard Range (2020) · Interaktive 3D-Explosionszeichnung</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="webgl-canvas"></canvas>
+      <div id="hotspot-layer" aria-label="Technische 3D-Info-Hotspots"></div>
+
+      <!-- Loading Overlay -->
+      <div id="loading-overlay" class="loading-overlay">
+        <div class="loading-card glass-panel">
+          <div class="loading-brand">TESLA · TECHNICAL TEARDOWN</div>
+          <h1>Model 3 Standard Range (2020)</h1>
+          <p class="loading-subtitle">Initialisiere Luxus-Showroom &amp; EV-Antriebsstrang …</p>
+          <div class="loading-bar-track">
+            <div id="loading-bar-fill" class="loading-bar-fill"></div>
+          </div>
+          <div id="loading-status" class="loading-status">Lade 3D-Baugruppen (0 %)</div>
+        </div>
+      </div>
+
+      <!-- Top Header -->
+      <header class="top-bar glass-panel">
+        <div class="brand-block">
+          <div class="brand-badge">MJ 2020 · PRE-REFRESH · RWD</div>
+          <div class="brand-title">
+            <strong>Tesla Model 3</strong>
+            <span>Standard Range · Interaktive 3D-Explosionszeichnung</span>
+          </div>
+        </div>
+        <div class="spec-pills">
+          <span class="spec-pill"><em>Antrieb</em> Heck (IPM-SynRM)</span>
+          <span class="spec-pill"><em>Akku</em> ~54 kWh (2170)</span>
+          <span class="spec-pill"><em>System</em> 400 V HV</span>
+          <span class="spec-pill"><em>Radstand</em> 2,88 m</span>
+        </div>
+        <div class="top-actions">
+          <button id="btn-pov" class="action-chip" title="Fahrersitz-Perspektive">
+            <span class="dot-indicator"></span>
+            Cockpit-Ansicht (POV)
+          </button>
+          <button id="btn-autorotate" class="action-chip" title="Showroom-Drehung">
+            Auto-Rotation
+          </button>
+          <button id="btn-hotspots" class="action-chip active" title="Info-Hotspots ein-/ausblenden">
+            Info-Hotspots
+          </button>
+          <button id="btn-reset-cam" class="action-chip" title="Kamera zurücksetzen">
+            Kamera-Reset
+          </button>
+          <button id="btn-toggle-ui" class="action-chip icon-only" title="Menüs ein-/ausblenden">
+            UI
+          </button>
+        </div>
+      </header>
+
+      <!-- Left Panel: Explosion, Openables & Assemblies -->
+      <aside id="left-panel" class="side-panel left-panel glass-panel">
+        <div class="panel-section">
+          <div class="section-header">
+            <h2>Explosionssteuerung</h2>
+            <span id="explode-pct" class="mono-value">0 %</span>
+          </div>
+          <input
+            id="explode-slider"
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            value="0"
+            class="lux-slider"
+            aria-label="Explosionsgrad in Prozent"
+          />
+          <div class="preset-grid">
+            <button class="preset-btn active" data-preset="assembled">Montiert</button>
+            <button class="preset-btn" data-preset="partial">Teilexplosion</button>
+            <button class="preset-btn" data-preset="full">Voll zerlegt</button>
+            <button class="preset-btn accent" data-preset="powertrain">Batterie &amp; Antrieb</button>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="section-header">
+            <h2>Türen, Klappen &amp; Dach</h2>
+            <span class="hint-text">oder direkt im 3D-Modell klicken</span>
+          </div>
+          <div class="openables-grid">
+            <button class="toggle-btn" data-openable="Tuer_VL">Tür VL</button>
+            <button class="toggle-btn" data-openable="Tuer_VR">Tür VR</button>
+            <button class="toggle-btn" data-openable="Tuer_HL">Tür HL</button>
+            <button class="toggle-btn" data-openable="Tuer_HR">Tür HR</button>
+            <button class="toggle-btn" data-openable="Klappe_Frunk">Frunk</button>
+            <button class="toggle-btn" data-openable="Klappe_Kofferraum">Kofferraum</button>
+            <button class="toggle-btn" data-openable="Klappe_Ladeport">Ladeklappe</button>
+            <button class="toggle-btn" data-openable="Glasdach">Glasdach abnehmen</button>
+          </div>
+        </div>
+
+        <div class="panel-section assemblies-section">
+          <div class="section-header">
+            <h2>Baugruppen (12)</h2>
+            <button id="btn-show-all-groups" class="text-link">Alle einblenden</button>
+          </div>
+          <div id="assemblies-list" class="assemblies-list"></div>
+        </div>
+      </aside>
+
+      <!-- Right Panel: Configurator, View Modes & Showroom Lighting -->
+      <aside id="right-panel" class="side-panel right-panel glass-panel">
+        <div class="panel-section">
+          <div class="section-header">
+            <h2>2020er Lackierung</h2>
+            <span id="paint-name" class="sub-label">Pearl White Multi-Coat</span>
+          </div>
+          <div id="paint-swatches" class="swatch-grid"></div>
+        </div>
+
+        <div class="panel-section">
+          <div class="section-header">
+            <h2>18&quot; Aero-Felgen Finish</h2>
+            <span id="rim-name" class="sub-label">Aero Anthrazit</span>
+          </div>
+          <div id="rim-swatches" class="swatch-grid small"></div>
+        </div>
+
+        <div class="panel-section">
+          <div class="section-header">
+            <h2>Darstellungsmodus</h2>
+          </div>
+          <div class="mode-pills">
+            <button class="mode-btn active" data-viewmode="realistic">Realistisch</button>
+            <button class="mode-btn" data-viewmode="wireframe">Drahtgitter</button>
+            <button class="mode-btn" data-viewmode="xray">Röntgen</button>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="section-header">
+            <h2>Showroom &amp; Licht</h2>
+            <span id="exposure-val" class="mono-value">1.05</span>
+          </div>
+          <div id="hdri-list" class="hdri-list"></div>
+          <div class="slider-row">
+            <label for="exposure-slider">Belichtung</label>
+            <input
+              id="exposure-slider"
+              type="range"
+              min="0.45"
+              max="2.0"
+              step="0.05"
+              value="1.05"
+              class="lux-slider"
+            />
+          </div>
+        </div>
+      </aside>
+
+      <!-- POV Active Banner -->
+      <div id="pov-banner" class="pov-banner glass-panel hidden">
+        <span>Cockpit-Perspektive (POV) · Frei umsehen mit Maus · Beenden mit ESC</span>
+        <button id="btn-exit-pov" class="action-chip accent">Zurück zur Außenansicht</button>
+      </div>
+
+      <!-- Hotspot Technical Info Card -->
+      <article id="hotspot-card" class="hotspot-card glass-panel hidden" role="dialog" aria-live="polite">
+        <button id="hotspot-card-close" class="card-close" aria-label="Infokarte schließen">×</button>
+        <div id="hotspot-card-tag" class="card-tag"></div>
+        <h3 id="hotspot-card-title"></h3>
+        <p id="hotspot-card-desc"></p>
+        <dl id="hotspot-card-specs" class="card-specs"></dl>
+      </article>
+
+      <!-- Footer Hint -->
+      <footer class="bottom-hint">
+        <span>Ziehen: Rotieren</span>
+        <span>·</span>
+        <span>Mausrad: Zoomen</span>
+        <span>·</span>
+        <span>Rechtsklick: Verschieben</span>
+        <span>·</span>
+        <span>Klick auf Türen/Klappen/Hotspots: Interagieren</span>
+      </footer>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

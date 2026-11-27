@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+blender/*.blend1
+blender/tesla_raw_import.blend
+blender/tesla_step1_split.blend
+blender/tesla_step2_internals.blend
+blender/tesla_model_3_2020.blend

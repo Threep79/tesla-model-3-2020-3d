@@ -1,0 +1,18 @@
+{
+  "name": "tesla-model-3-2020-3d",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Interaktive 3D-Explosionszeichnung des Tesla Model 3 Standard Range (MJ 2020, Pre-Refresh) mit Three.js & Vite",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.181.0"
+  },
+  "devDependencies": {
+    "vite": "^6.2.0"
+  }
+}

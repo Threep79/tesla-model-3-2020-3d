@@ -1,0 +1,250 @@
+export const PAINT_COLORS = [
+  {
+    id: 'pearl-white',
+    name: 'Pearl White Multi-Coat',
+    hex: '#e4e8ee',
+    metalness: 0.16,
+    roughness: 0.15,
+    clearcoat: 1.0,
+    swatch: 'linear-gradient(135deg, #ffffff 0%, #d7dde6 100%)',
+  },
+  {
+    id: 'solid-black',
+    name: 'Solid Black',
+    hex: '#111317',
+    metalness: 0.08,
+    roughness: 0.14,
+    clearcoat: 1.0,
+    swatch: 'linear-gradient(135deg, #272b33 0%, #090b0d 100%)',
+  },
+  {
+    id: 'midnight-silver',
+    name: 'Midnight Silver Metallic',
+    hex: '#464e5a',
+    metalness: 0.56,
+    roughness: 0.21,
+    clearcoat: 1.0,
+    swatch: 'linear-gradient(135deg, #687382 0%, #2b313a 100%)',
+  },
+  {
+    id: 'deep-blue',
+    name: 'Deep Blue Metallic',
+    hex: '#123163',
+    metalness: 0.50,
+    roughness: 0.19,
+    clearcoat: 1.0,
+    swatch: 'linear-gradient(135deg, #2557a7 0%, #0b1d3c 100%)',
+  },
+  {
+    id: 'red-multicoat',
+    name: 'Red Multi-Coat',
+    hex: '#9e121e',
+    metalness: 0.36,
+    roughness: 0.16,
+    clearcoat: 1.0,
+    swatch: 'linear-gradient(135deg, #d61c2c 0%, #680912 100%)',
+  },
+  {
+    id: 'quicksilver',
+    name: 'Quicksilver (Showroom)',
+    hex: '#aeb5bf',
+    metalness: 0.72,
+    roughness: 0.18,
+    clearcoat: 1.0,
+    swatch: 'linear-gradient(135deg, #dde2e8 0%, #7d8694 100%)',
+  },
+];
+
+export const RIM_FINISHES = [
+  {
+    id: 'aero-anthrazit',
+    name: 'Aero Anthrazit (Serie)',
+    hex: '#2f343c',
+    metalness: 0.80,
+    roughness: 0.28,
+    swatch: '#3a404a',
+  },
+  {
+    id: 'silber-metallic',
+    name: 'Silber Metallic',
+    hex: '#c3c9d1',
+    metalness: 0.88,
+    roughness: 0.20,
+    swatch: '#c8ced6',
+  },
+  {
+    id: 'mattschwarz',
+    name: 'Mattschwarz',
+    hex: '#1a1c20',
+    metalness: 0.45,
+    roughness: 0.58,
+    swatch: '#1c1e22',
+  },
+  {
+    id: 'gunmetal-satin',
+    name: 'Gunmetal Satin',
+    hex: '#575f6b',
+    metalness: 0.82,
+    roughness: 0.36,
+    swatch: '#575f6b',
+  },
+];
+
+export const HDRI_ENVIRONMENTS = [
+  {
+    id: 'studio_small_09',
+    name: 'Softbox Luxus-Studio',
+    tag: 'Neutral · Ausgewogen',
+    file: 'hdri/studio_small_09_1k.hdr',
+  },
+  {
+    id: 'studio_small_03',
+    name: 'Spotlight Kontrast',
+    tag: 'Dramatisch · Tiefschwarz',
+    file: 'hdri/studio_small_03_1k.hdr',
+  },
+  {
+    id: 'ferndale_studio_09',
+    name: 'Infinity-Cove Showroom',
+    tag: 'Warm · Weiche Reflexe',
+    file: 'hdri/ferndale_studio_09_1k.hdr',
+  },
+];
+
+export const ASSEMBLIES = [
+  { id: 'GRP_HV_Batterie', label: 'Hochvoltbatterie (2170)', category: 'EV-Technik' },
+  { id: 'GRP_Antrieb_RWD', label: 'Heck-Antriebseinheit (RWD)', category: 'EV-Technik' },
+  { id: 'GRP_Frunk_Thermomanagement', label: 'Frunk & Thermomanagement', category: 'EV-Technik' },
+  { id: 'GRP_Karosserie_Struktur', label: 'Karosseriestruktur (BIW)', category: 'Struktur' },
+  { id: 'GRP_Interieur', label: 'Minimalistisches Interieur', category: 'Innenraum' },
+  { id: 'GRP_Glasdach', label: 'Panorama-Glasdach', category: 'Verglasung' },
+  { id: 'GRP_Karosserie_Front', label: 'Frontkarosserie & Frunk-Haube', category: 'Exterieur' },
+  { id: 'GRP_Karosserie_Heck', label: 'Heck, Kofferraum & Ladeport', category: 'Exterieur' },
+  { id: 'GRP_Karosserie_Tueren', label: '4 Rahmenlose Türen & Spiegel', category: 'Exterieur' },
+  { id: 'GRP_Raeder', label: '18" Aero-Räder', category: 'Fahrwerk' },
+  { id: 'GRP_Bremsen', label: 'Bremsanlage (Standard Grau)', category: 'Fahrwerk' },
+  { id: 'GRP_Fahrwerk', label: 'Doppelquerlenker & Mehrlenker', category: 'Fahrwerk' },
+];
+
+// Anchors are specified in Three.js local coordinates of their targetGroup (Front=+Z, Driver=+X, Up=+Y)
+export const HOTSPOTS = [
+  {
+    id: 'hv-battery',
+    num: 1,
+    tag: 'UNTERBODEN · ENERGIESPEICHER',
+    title: 'Hochvoltbatterie (2170-Zellen, ~54 kWh)',
+    group: 'GRP_HV_Batterie',
+    localPos: [0.0, 0.27, 0.08],
+    highlight: true,
+    description:
+      'Strukturelles Skateboard-Batteriepaket zwischen Vorder- und Hinterachse mit 4 längslaufenden 2170-Rundzellen-Modulen, aktiven Aluminium-Kühlbändern, Alu-Unterfahrschutz und HV-Penthouse (BMS, Schütze, Onboard-Charger, DC-DC) unter der Rückbank.',
+    specs: [
+      ['Zellchemie', '2170 NCA-Rundzellen'],
+      ['Kapazität', 'ca. 54 kWh (SR+)'],
+      ['Spannungslage', '350–400 V DC'],
+      ['Architektur', '4 Längsmodule + Penthouse'],
+    ],
+  },
+  {
+    id: 'rwd-drive',
+    num: 2,
+    tag: 'HINTERACHSE · REINER RWD',
+    title: 'Hinterachs-Elektromotor (IPM-SynRM) & SiC-Inverter',
+    group: 'GRP_Antrieb_RWD',
+    localPos: [0.0, 0.49, -1.295],
+    highlight: true,
+    description:
+      'Beim 2020 Standard Range treibt ausschließlich die hintere Drive Unit an (kein Frontmotor). Ein Permanentmagnet-Synchron-Reluktanzmotor (IPM-SynRM) arbeitet im Verbund mit einem direkt integrierten Siliziumkarbid-Inverter, 1-Gang-Reduktionsgetriebe und Differenzial.',
+    specs: [
+      ['Motortyp', 'IPM-SynRM (Hinterachse)'],
+      ['Leistung', 'ca. 208–239 kW (283–325 PS)'],
+      ['Leistungselektronik', 'SiC-MOSFET-Inverter'],
+      ['Getriebe', '1-Gang-Untersetzung (~9:1)'],
+    ],
+  },
+  {
+    id: 'frunk-thermal',
+    num: 3,
+    tag: 'FRONTBEREICH · MJ 2020 PRE-REFRESH',
+    title: 'Frunk & Superbottle-Thermomanagement',
+    group: 'GRP_Frunk_Thermomanagement',
+    localPos: [0.24, 0.44, 1.62],
+    highlight: true,
+    description:
+      'Unter der herausnehmbaren Frunk-Wanne sitzt das charakteristische 2020er Pre-Refresh-Thermosystem: zentrales Kühler-/Kondensatorpaket mit Doppellüfter, zylindrische „Superbottle“ mit integrierten Pumpen, elektrischer Klimakompressor, 12-V-Batterie und PTC-Hochvoltheizer (Wärmepumpe folgte erst 2021).',
+    specs: [
+      ['Kühlverteilung', 'Tesla Superbottle (4-Wege)'],
+      ['Innenraumheizung', 'PTC-HV-Heizer (MJ 2020)'],
+      ['Niederspannung', '12-V-Blei-Säure-Batterie'],
+      ['Frunk-Volumen', 'ca. 88 Liter (2020)'],
+    ],
+  },
+  {
+    id: 'cockpit-screen',
+    num: 4,
+    tag: 'INTERIEUR · MINIMALISMUS',
+    title: 'Minimalistisches Cockpit & 15"-Display',
+    group: 'GRP_Interieur',
+    localPos: [0.0, 0.96, 0.64],
+    highlight: false,
+    description:
+      'Konsequent reduziertes 2020er Cockpit ohne separates Kombiinstrument: Zentraler schwebender 15-Zoll-Touchscreen im Querformat, durchgehende offenporige Holz-Dekorleiste, 3-Speichen-Lenkrad mit zwei Scrollrädern, Lenkstock-Wahlhebel rechts und geschlossene 2020er Mittelkonsole.',
+    specs: [
+      ['Zentraldisplay', '15" IPS-Touchscreen (16:10)'],
+      ['Dekorleiste', 'Offenporiges Holz (2020)'],
+      ['Mittelkonsole', 'Geschlossene Klappen (2020)'],
+      ['Ausstattung', '5 Sitze Kunstleder Anthrazit'],
+    ],
+  },
+  {
+    id: 'glass-roof',
+    num: 5,
+    tag: 'VERGLASUNG · AERO & UV-SCHUTZ',
+    title: 'Panorama-Glasdach & Akustikverglasung',
+    group: 'GRP_Glasdach',
+    localPos: [0.0, 1.38, -0.35],
+    highlight: false,
+    description:
+      'Durchgehende getönte Glasdach-Architektur mit Infrarot- und UV-Schutzbeschichtung sowie rahmenlosen Seitenscheiben. Per Knopfdruck lässt sich das Dach abnehmen, um einen ungehinderten Blick auf die Kabine und B-Säulen-Struktur zu erhalten.',
+    specs: [
+      ['UV-/IR-Schutz', 'Mehrschicht-Verbundglas'],
+      ['Seitenscheiben', 'Rahmenlose Coupé-Türen'],
+      ['Zierleisten 2020', 'Chrom-Trim (Pre-Refresh)'],
+      ['cw-Wert Gesamt', '0,23 (Aerodynamik-Bestwert)'],
+    ],
+  },
+  {
+    id: 'brakes-aero',
+    num: 6,
+    tag: 'FAHRWERK · 18" AERO & BREMSEN',
+    title: 'Bremsanlage, Rekuperation & 18" Aero-Räder',
+    group: 'GRP_Bremsen',
+    localPos: [0.80, 0.36, 1.565],
+    highlight: false,
+    description:
+      'Innenbelüftete Scheibenbremsen rundum mit schlichten grauen Standard-Bremssätteln (ohne rote Performance-Sättel). Im Alltag übernimmt der Heck-E-Motor bis über 90 % der Verzögerung per Rekuperation zurück in die 400-V-Batterie; die 18" Aero-Radkappen senken den Luftwiderstand auf der Autobahn.',
+    specs: [
+      ['Bereifung', '235/45 R18 (18" Aero)'],
+      ['Bremssättel', 'Standard Grau/Silber'],
+      ['Vorderachse', 'Doppelquerlenker (Alu)'],
+      ['Hinterachse', 'Mehrlenker-Einzelrad'],
+    ],
+  },
+  {
+    id: 'biw-structure',
+    num: 7,
+    tag: 'SICHERHEIT · BODY-IN-WHITE',
+    title: 'Stahl-Aluminium-Karosseriestruktur',
+    group: 'GRP_Karosserie_Struktur',
+    localPos: [0.78, 0.92, 0.55],
+    highlight: false,
+    description:
+      'Mischbauweise aus hoch- und höchstfestem Borstahl (Fahrgastzelle, A-/B-Säulen, Schweller) kombiniert mit Aluminium-Gussknoten, Front- und Heck-Crashboxen. Der integrierte Batterie-Unterboden erhöht die Torsionssteifigkeit und senkt den Schwerpunkt auf Sportwagen-Niveau.',
+    specs: [
+      ['Länge × Breite', '4.694 mm × 1.849 mm'],
+      ['Höhe × Radstand', '1.443 mm × 2.875 mm'],
+      ['Schwerpunkt', 'ca. 47 cm über Fahrbahn'],
+      ['Ladeanschluss', 'CCS2 / Typ 2 (Heck links)'],
+    ],
+  },
+];
