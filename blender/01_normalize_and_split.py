@@ -2,6 +2,8 @@
 01_normalize_and_split.py
 Loads raw Sketchfab import, normalizes orientation/scale/grounding,
 removes wrapper empties while preserving world transforms,
+cleans windshield camera wedge & frunk conflicts, splits OEM wood dash trim
+and OEM center console from Leather_white, creates flush taillight charge port,
 and builds the 12 standardized GRP_* hierarchy with clean hinge pivots.
 
 Blender Z-up convention after normalization:
@@ -19,10 +21,9 @@ from mathutils import Matrix, Vector
 RAW_BLEND = r"c:\Projekte\Tesla Model 3\blender\tesla_raw_import.blend"
 OUT_STEP1_BLEND = r"c:\Projekte\Tesla Model 3\blender\tesla_step1_split.blend"
 
-# Wheel geometry constants (235/45 R18 -> radius 0.334m)
 WHEEL_RADIUS = 0.3340
 RAW_WHEEL_CENTER_Z = -0.3318
-RAW_Y_CENTER_OFFSET = 0.0085  # raw Y[-2.3385, +2.3555] -> center +0.0085
+RAW_Y_CENTER_OFFSET = 0.0085
 Z_SHIFT = -RAW_WHEEL_CENTER_Z + WHEEL_RADIUS  # +0.6658 m
 
 
@@ -67,62 +68,109 @@ def reparent_keep_world(obj, new_parent, col=None):
 def world_bbox(obj):
     mw = obj.matrix_world
     pts = [mw @ Vector(c) for c in obj.bound_box]
-    xs = [p.x for p in pts]
-    ys = [p.y for p in pts]
-    zs = [p.z for p in pts]
+    xs = [p.x for p in pts]; ys = [p.y for p in pts]; zs = [p.z for p in pts]
     return min(xs), max(xs), min(ys), max(ys), min(zs), max(zs)
 
 
-def create_box_mesh(name, size_xyz, center_xyz, mat_name=None):
+def delete_faces_by_predicate(obj, pred, check_any_vert=False):
+    if not obj or obj.type != 'MESH':
+        return 0
+    mw = obj.matrix_world
     bm = bmesh.new()
-    bmesh.ops.create_cube(bm, size=1.0)
-    sx, sy, sz = size_xyz
-    bmesh.ops.scale(bm, vec=(sx, sy, sz), verts=bm.verts)
-    bmesh.ops.translate(bm, vec=center_xyz, verts=bm.verts)
-    mesh = bpy.data.meshes.new(name)
-    bm.to_mesh(mesh)
+    bm.from_mesh(obj.data)
+    if check_any_vert:
+        to_del = [f for f in bm.faces if any(pred(mw @ v.co) for v in f.verts)]
+    else:
+        to_del = [f for f in bm.faces if pred(mw @ f.calc_center_median())]
+    if to_del:
+        bmesh.ops.delete(bm, geom=to_del, context='FACES')
+        bm.to_mesh(obj.data)
+        obj.data.update()
     bm.free()
-    obj = bpy.data.objects.new(name, mesh)
-    if mat_name and mat_name in bpy.data.materials:
-        obj.data.materials.append(bpy.data.materials[mat_name])
-    return obj
+    return len(to_del)
+
+
+def extract_faces_to_new_object(src_obj, new_name, pred, parent, col, make_x_uvs=False):
+    """Splits matching faces out of src_obj into a new mesh object with identical world coords."""
+    if not src_obj or src_obj.type != 'MESH':
+        return None
+    mw = src_obj.matrix_world
+    bm_src = bmesh.new()
+    bm_src.from_mesh(src_obj.data)
+    bm_dst = bmesh.new()
+
+    uv_dst = bm_dst.loops.layers.uv.verify()
+    vert_map = {}
+    faces_to_del = []
+
+    for f in bm_src.faces:
+        c = mw @ f.calc_center_median()
+        if not pred(c):
+            continue
+        faces_to_del.append(f)
+        new_verts = []
+        for v in f.verts:
+            if v.index not in vert_map:
+                vert_map[v.index] = bm_dst.verts.new(mw @ v.co)
+            new_verts.append(vert_map[v.index])
+        try:
+            nf = bm_dst.faces.new(new_verts)
+            nf.smooth = f.smooth
+            if make_x_uvs:
+                for loop in nf.loops:
+                    co = loop.vert.co
+                    loop[uv_dst].uv = ((co.x + 0.76) / 1.52, (co.z - 0.79) * 14.0 + (co.y + 0.85) * 4.0)
+        except ValueError:
+            pass
+
+    if faces_to_del:
+        bmesh.ops.delete(bm_src, geom=faces_to_del, context='FACES')
+        bm_src.to_mesh(src_obj.data)
+        src_obj.data.update()
+    bm_src.free()
+
+    bmesh.ops.recalc_face_normals(bm_dst, faces=bm_dst.faces)
+    mesh = bpy.data.meshes.new(new_name + "_Mesh")
+    bm_dst.to_mesh(mesh)
+    bm_dst.free()
+
+    new_obj = bpy.data.objects.new(new_name, mesh)
+    link_exclusively(new_obj, col)
+    new_obj.parent = parent
+    return new_obj
 
 
 def main():
     bpy.ops.wm.open_mainfile(filepath=RAW_BLEND)
 
-    # Preserve scene MCP flags
     scene = bpy.context.scene
     scene.blendermcp_use_polyhaven = True
     scene.blendermcp_use_sketchfab = True
     scene.blendermcp_use_polypizza = True
 
-    # Remove stray imported light/camera/temp objects
     for name in ["Light", "Camera", "Object_4", "Object_5", "Object_7", "TempSun"]:
         obj = bpy.data.objects.get(name)
         if obj:
             bpy.data.objects.remove(obj, do_unlink=True)
 
-    # Delete old 19" Sport wheels & stray degenerate tiny meshes & old flat frunk tray
     delete_prefixes = ("wheels_", "wheels.001_", "wheel_rf_dummy", "wheels", "wheels.001")
     delete_exact = {
         "door_lf_ok_primary_0", "door_lr_ok_primary_0",
         "door_rf_ok_primary_0", "door_rr_ok_primary.002_0",
         "door_lr_primary.004_0",
-        "chassis_chassis.0_0",  # 2-face planar quad
-        "hitam.003_dvorright.0_0",  # 22-face flat sliver
-        "frunkplastic_dvorright.0_0",  # replaced by full deep Frunk_Wanne
+        "chassis_chassis.0_0",
+        "hitam.003_dvorright.0_0",
+        "frunkplastic_dvorright.0_0",
+        "satin_red_satin_red.0_0",
     }
     for obj in list(bpy.data.objects):
         if obj.name in delete_exact or obj.name.startswith(delete_prefixes):
             bpy.data.objects.remove(obj, do_unlink=True)
 
-    # Transform entire car root: rotate 180 deg around Z, center Y, ground wheels at Z=0
     car_root_raw = bpy.data.objects.get("Sketchfab_model")
     if not car_root_raw:
         raise RuntimeError("Sketchfab_model not found in raw blend!")
 
-    # Bake transform onto all car mesh objects cleanly (eliminating parent inverse & scale)
     rot_z_180 = Matrix.Rotation(math.pi, 4, 'Z')
     trans = Matrix.Translation((0.0, RAW_Y_CENTER_OFFSET, Z_SHIFT))
     xform = trans @ rot_z_180
@@ -137,7 +185,6 @@ def main():
             collect_meshes(c)
     collect_meshes(car_root_raw)
 
-    # First snapshot every mesh's true world matrix BEFORE touching any parent
     world_mats = {mobj.name: (xform @ mobj.matrix_world.copy()) for mobj in car_meshes}
 
     for mobj in car_meshes:
@@ -148,14 +195,12 @@ def main():
             mobj.data = mobj.data.copy()
         mobj.parent = None
         mobj.matrix_parent_inverse.identity()
-        # Bake mw directly into mesh vertices so object transform is clean identity (loc=0, rot=0, scale=1)
         mobj.data.transform(mw)
         mobj.data.update()
         mobj.matrix_world = Matrix.Identity(4)
 
     bpy.context.view_layer.update()
 
-    # Remove all raw car empty wrappers
     def remove_tree_empties(o):
         for c in list(o.children):
             remove_tree_empties(c)
@@ -164,7 +209,6 @@ def main():
     if bpy.data.objects.get("Sketchfab_model"):
         remove_tree_empties(bpy.data.objects["Sketchfab_model"])
 
-    # Move battery staging pack to its own staging collection
     bat_col = get_or_create_collection("STAGING_Battery_Raw")
     bat_raw = bpy.data.objects.get("Sketchfab_model.001")
     if bat_raw:
@@ -174,11 +218,9 @@ def main():
                 move_bat(c)
         move_bat(bat_raw)
 
-    # Create main collection and root empty
     main_col = get_or_create_collection("Tesla_Model_3_2020")
     root = make_empty("Tesla_Model_3_2020", None, (0.0, 0.0, 0.0), main_col)
 
-    # 12 standardized groups
     grp_names = [
         "GRP_Karosserie_Front",
         "GRP_Karosserie_Heck",
@@ -195,31 +237,20 @@ def main():
     ]
     groups = {g: make_empty(g, root, (0.0, 0.0, 0.0), main_col) for g in grp_names}
 
-    # --- Hinged sub-groups with accurate geometric pivots ---
-    # Note: in normalized Blender space: Front = -Y, Rear = +Y, Driver(Left) = +X, Passenger(Right) = -X
-
-    # Frunk hood pivot: rear edge near windshield (Z ~ 0.87, Y ~ -1.18)
+    # --- Hinged sub-groups ---
     klappe_frunk = make_empty("Klappe_Frunk", groups["GRP_Karosserie_Front"], (0.0, -1.185, 0.865), main_col)
-
-    # Trunk lid pivot: upper rear glass/trunk hinge line (Y ~ +1.49, Z ~ 1.19)
     klappe_kofferraum = make_empty("Klappe_Kofferraum", groups["GRP_Karosserie_Heck"], (0.0, 1.495, 1.185), main_col)
+    # Flush Charge Port Flap integrated cleanly on left rear taillight outer side (+X = driver side)
+    klappe_ladeport = make_empty("Klappe_Ladeport", groups["GRP_Karosserie_Heck"], (0.802, 1.930, 0.806), main_col)
 
-    # Charge port flap pivot: left rear taillight corner (driver side +X, X ~ +0.64, Y ~ +2.11, Z ~ 0.86)
-    klappe_ladeport = make_empty("Klappe_Ladeport", groups["GRP_Karosserie_Heck"], (0.645, 2.095, 0.855), main_col)
-
-    # Door hinge pivots (front vertical edge of each door)
     tuer_vl = make_empty("Tuer_VL", groups["GRP_Karosserie_Tueren"], (0.855, -1.035, 0.58), main_col)
     tuer_vr = make_empty("Tuer_VR", groups["GRP_Karosserie_Tueren"], (-0.855, -1.035, 0.58), main_col)
     tuer_hl = make_empty("Tuer_HL", groups["GRP_Karosserie_Tueren"], (0.825, 0.095, 0.58), main_col)
     tuer_hr = make_empty("Tuer_HR", groups["GRP_Karosserie_Tueren"], (-0.825, 0.095, 0.58), main_col)
 
-    # Critical: update view layer so all parent empties have current matrix_world!
     bpy.context.view_layer.update()
 
-    # --- Map imported meshes to their target groups ---
-    frunk_objs = {
-        "bonnet_ok_primary_0", "chrome_bonnet_ok_movsteer_1.0.1_0",
-    }
+    frunk_objs = {"bonnet_ok_primary_0", "chrome_bonnet_ok_movsteer_1.0.1_0"}
     front_objs = {
         "front_bumper_ok_primary_0", "front_black_front_black.0_0",
         "chrome.002_back_chrome_light.0_0",
@@ -256,7 +287,6 @@ def main():
     roof_glass_objs = {
         "windscreen_ok_glass.0_0",
         "glass_glass.1_0",
-        # CHMSL attached to rear window so nothing floats when roof lifts
         "_plastic_black_124_black_lights.0_0",
         "breake_int_breaklight l_0",
         "tembus red_tembus red.0_0",
@@ -295,10 +325,8 @@ def main():
         "LCDs_LCDs.0_0", "paint_black_dvorright.0_0",
         "mirror_inside_mirror_inside.0_0", "texture_Buttons_texture_Buttons.0_0",
         "movsteer_1.0_dvorright.0_0", "movsteer_1.0_movsteer_1.0.0_0", "movsteer_1.0_movsteer_1.0.1_0",
-        "satin_red_satin_red.0_0",
     }
 
-    unassigned = []
     for obj in list(car_meshes):
         if obj.name not in bpy.data.objects:
             continue
@@ -330,66 +358,77 @@ def main():
         elif n in interieur_objs:
             reparent_keep_world(obj, groups["GRP_Interieur"], main_col)
         else:
-            unassigned.append(n)
             reparent_keep_world(obj, groups["GRP_Karosserie_Struktur"], main_col)
 
-    print("Unassigned meshes (placed in Struktur):", unassigned)
+    # 1. Trim central floor undertray in black.004_JUST_BLACK.0_0 so HV battery is cleanly exposed from below
+    trimmed_undertray = delete_faces_by_predicate(
+        bpy.data.objects.get("black.004_JUST_BLACK.0_0"),
+        lambda c: -0.74 <= c.x <= 0.74 and -1.12 <= c.y <= 1.08 and c.z < 0.25
+    )
 
-    # --- Trim central floor undertray in black.004_JUST_BLACK.0_0 so HV Battery is unobstructed ---
-    undertray = bpy.data.objects.get("black.004_JUST_BLACK.0_0")
-    if undertray and undertray.type == 'MESH':
-        mw = undertray.matrix_world
-        bm = bmesh.new()
-        bm.from_mesh(undertray.data)
-        to_del = []
-        for f in bm.faces:
-            c = mw @ f.calc_center_median()
-            # Remove central floor panel between front & rear axles where battery sits
-            if -0.74 <= c.x <= 0.74 and -1.12 <= c.y <= 1.08 and c.z < 0.25:
-                to_del.append(f)
-        if to_del:
-            bmesh.ops.delete(bm, geom=to_del, context='FACES')
-            bm.to_mesh(undertray.data)
-            undertray.data.update()
-        bm.free()
-        print(f"Trimmed {len(to_del)} central undertray faces blocking HV battery.")
+    # 2. Remove the oversized long black camera strip running down the front windshield (|X|<0.14, Y<-0.50, Z>1.13)
+    trimmed_cam_a = delete_faces_by_predicate(
+        bpy.data.objects.get("Plastic_Plastic.0_0"),
+        lambda c: abs(c.x) < 0.14 and -0.82 < c.y < -0.50 and c.z > 1.13
+    )
+    trimmed_cam_b = delete_faces_by_predicate(
+        bpy.data.objects.get("black.003_black_lights.0_0"),
+        lambda c: abs(c.x) < 0.14 and -0.82 < c.y < -0.50 and c.z > 1.13
+    )
 
-    # --- Build dedicated Charge Port Flap & Socket (Driver side rear +X) ---
-    # Flap sits cleanly flush with left rear quarter / taillight outer edge
+    # 3. Remove conflicting faces of JUST_BLACK_JUST_BLACK.0_0 inside front Frunk bay (check ANY vertex!)
+    trimmed_frunk_jb = delete_faces_by_predicate(
+        bpy.data.objects.get("JUST_BLACK_JUST_BLACK.0_0"),
+        lambda c: abs(c.x) < 0.65 and -2.25 < c.y < -1.18 and c.z > 0.35,
+        check_any_vert=True
+    )
+    print(f"Cleaned faces: undertray={trimmed_undertray}, cam=({trimmed_cam_a}+{trimmed_cam_b}), frunk_jb={trimmed_frunk_jb}")
+
+    # 4. Surgically split OEM curved wood dash strip & OEM center console lid from Leather_white_Seat Leather white.0_0
+    lw_obj = bpy.data.objects.get("Leather_white_Seat Leather white.0_0")
+    if lw_obj:
+        extract_faces_to_new_object(
+            lw_obj, "Interieur_OEM_Holz_Dekorleiste",
+            lambda c: c.y < -0.68 and 0.74 <= c.z <= 0.89,
+            groups["GRP_Interieur"], main_col, make_x_uvs=True
+        )
+        extract_faces_to_new_object(
+            lw_obj, "Interieur_OEM_Mittelkonsole_Deckel",
+            lambda c: abs(c.x) < 0.24 and -0.86 < c.y < 0.25 and 0.45 <= c.z <= 0.82,
+            groups["GRP_Interieur"], main_col, make_x_uvs=False
+        )
+
+    # 5. Build sleek, flush dark-tinted Charge Port Flap integrated cleanly into left rear taillight corner (+X)
     bm_flap = bmesh.new()
     bmesh.ops.create_cube(bm_flap, size=1.0)
-    bmesh.ops.scale(bm_flap, vec=(0.014, 0.14, 0.085), verts=bm_flap.verts)
-    bmesh.ops.translate(bm_flap, vec=(0.045, 0.055, 0.0), verts=bm_flap.verts)
+    bmesh.ops.scale(bm_flap, vec=(0.005, 0.098, 0.044), verts=bm_flap.verts)
+    bmesh.ops.translate(bm_flap, vec=(0.0, 0.049, 0.0), verts=bm_flap.verts)
     flap_mesh = bpy.data.meshes.new("Ladeport_Klappe_Mesh")
     bm_flap.to_mesh(flap_mesh)
     bm_flap.free()
     flap_obj = bpy.data.objects.new("Ladeport_Klappe", flap_mesh)
     link_exclusively(flap_obj, main_col)
     flap_obj.parent = klappe_ladeport
-    flap_obj.rotation_euler = (0.0, 0.0, -0.38)
-    # Apply bevel modifier for sleek realistic flap
+    flap_obj.rotation_euler = (0.0, 0.0, -0.32)
     bev = flap_obj.modifiers.new("Bevel", 'BEVEL')
-    bev.width = 0.004
+    bev.width = 0.002
     bev.segments = 2
 
-    # Build CCS2 / Type 2 Charge Port Socket recessed inside Struktur behind the flap
+    # Build recessed Type-2 / CCS2 Charge Socket inside Struktur behind the flap
     bm_sock = bmesh.new()
-    # Housing recess
     bmesh.ops.create_cube(bm_sock, size=1.0)
-    bmesh.ops.scale(bm_sock, vec=(0.045, 0.115, 0.072), verts=bm_sock.verts)
+    bmesh.ops.scale(bm_sock, vec=(0.024, 0.088, 0.038), verts=bm_sock.verts)
     sock_mesh = bpy.data.meshes.new("Ladeport_Buchse_Mesh")
     bm_sock.to_mesh(sock_mesh)
     bm_sock.free()
     sock_obj = bpy.data.objects.new("Ladeport_Buchse", sock_mesh)
     link_exclusively(sock_obj, main_col)
     sock_obj.parent = groups["GRP_Karosserie_Struktur"]
-    sock_obj.location = (0.655, 2.13, 0.855)
-    sock_obj.rotation_euler = (0.0, 0.0, -0.38)
+    sock_obj.location = (0.775, 1.975, 0.806)
+    sock_obj.rotation_euler = (0.0, 0.0, -0.32)
 
-    # Save step 1 blend
     bpy.ops.wm.save_as_mainfile(filepath=OUT_STEP1_BLEND)
 
-    # Print normalized car bounds
     xs, ys, zs = [], [], []
     for g in groups.values():
         for ch in g.children_recursive:
@@ -397,7 +436,6 @@ def main():
                 x0, x1, y0, y1, z0, z1 = world_bbox(ch)
                 xs += [x0, x1]; ys += [y0, y1]; zs += [z0, z1]
     print(f"Normalized Car Bounds: X[{min(xs):.3f},{max(xs):.3f}] Y[{min(ys):.3f},{max(ys):.3f}] Z[{min(zs):.3f},{max(zs):.3f}]")
-    print(f"Length={max(ys)-min(ys):.3f}m, Width={max(xs)-min(xs):.3f}m, Height={max(zs)-min(zs):.3f}m")
 
 
 if __name__ == "__main__":

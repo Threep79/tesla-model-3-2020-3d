@@ -234,7 +234,7 @@ export class VehicleAnimator {
     }
     if (this.model.openables.Klappe_Ladeport) {
       const l = this.model.openables.Klappe_Ladeport;
-      l.rotation.z = l.userData.baseRot.z + 0.95 * this.animValues.Klappe_Ladeport;
+      l.rotation.y = l.userData.baseRot.y - 0.95 * this.animValues.Klappe_Ladeport;
     }
 
     // 5. Detachable Glass Roof (smooth lift + clean hide when fully detached)

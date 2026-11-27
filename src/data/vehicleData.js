@@ -59,10 +59,10 @@ export const RIM_FINISHES = [
   {
     id: 'aero-anthrazit',
     name: 'Aero Anthrazit (Serie)',
-    hex: '#2f343c',
-    metalness: 0.80,
-    roughness: 0.28,
-    swatch: '#3a404a',
+    hex: '#2c3037',
+    metalness: 0.72,
+    roughness: 0.34,
+    swatch: '#2c3037',
   },
   {
     id: 'silber-metallic',

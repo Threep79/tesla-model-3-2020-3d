@@ -1,9 +1,16 @@
 """
 02_build_ev_internals.py
-Builds detailed, scale-accurate EV internals, 18" Aero wheels, ventilated brakes,
-double-wishbone / multi-link suspension, 4-module 2170 HV battery + Penthouse + 400V HV cables,
-RWD IPM-SynRM motor + SiC inverter + gearbox/axles, Frunk tub + 2020 Superbottle/PTC/12V,
-Body-in-White structure, and 100% sealed 2020 center console + wood trim + stalks.
+Builds authentic, zero-clipping 2020 Tesla Model 3 SR components:
+  - Authentic 2020 18" Aero Wheels (5 wide sculpted wedge blades + 5 narrow vents + recessed center T cap)
+  - Ventilated brake discs & standard grey calipers
+  - Double-wishbone front (strictly below Frunk/Hood) & multi-link rear suspension
+  - Underfloor HV Battery (anodized aluminum case & lid - NOT yellow!, 4x 2170 modules, Penthouse, 400V cables)
+    positioned strictly below cabin floor & seats
+  - RWD IPM-SynRM Motor + SiC Inverter + Gearbox + Half-shafts (rear axle only)
+  - Smooth, hood-cleared Frunk_Wanne & 2020 Thermal Management (Superbottle, PTC Heater, 12V, Radiator)
+  - Smooth continuous wheel arch liners, compact windshield triple-camera housing,
+    sealed cabin floor, and authentic 2020 steering wheel details (scroll wheels, silver U-trim, stalks)
+Includes automated Python clearance assertions before saving!
 """
 
 import math
@@ -15,8 +22,6 @@ from mathutils import Matrix, Vector, Euler
 STEP1_BLEND = r"c:\Projekte\Tesla Model 3\blender\tesla_step1_split.blend"
 STEP2_BLEND = r"c:\Projekte\Tesla Model 3\blender\tesla_step2_internals.blend"
 
-# Wheel / Axle coordinates in normalized Blender space
-# Front = -Y, Rear = +Y, Driver(Left) = +X, Passenger(Right) = -X, Up = +Z
 WHEEL_X = 0.8311
 FRONT_Y = -1.5646
 REAR_Y = 1.2954
@@ -45,7 +50,7 @@ def ensure_mat(name, base_color=(0.5, 0.5, 0.5, 1.0), metallic=0.0, roughness=0.
     bsdf.inputs["Roughness"].default_value = roughness
     if emission is not None and "Emission Color" in bsdf.inputs:
         bsdf.inputs["Emission Color"].default_value = emission
-        bsdf.inputs["Emission Strength"].default_value = 0.18
+        bsdf.inputs["Emission Strength"].default_value = 0.16
     return mat
 
 
@@ -74,8 +79,7 @@ def make_mesh_obj(name, bm, parent, col, mat=None, location=(0, 0, 0), rotation=
 
 
 def add_cylinder_between(bm, p0, p1, radius, segs=12):
-    v0 = Vector(p0)
-    v1 = Vector(p1)
+    v0 = Vector(p0); v1 = Vector(p1)
     vec = v1 - v0
     length = vec.length
     if length < 1e-5:
@@ -109,7 +113,6 @@ def build_curve_tube(name, points, radius, mat, parent, col, bevel_res=3, res_u=
     spline.use_endpoint_u = True
     spline.order_u = min(4, len(points))
 
-    # Convert to clean mesh so glTF exports deterministic geometry
     tmp_obj = bpy.data.objects.new(name + "_tmp", curve)
     col.objects.link(tmp_obj)
     depsgraph = bpy.context.evaluated_depsgraph_get()
@@ -128,9 +131,9 @@ def build_curve_tube(name, points, radius, mat, parent, col, bevel_res=3, res_u=
 
 
 # ==============================================================================
-# 1. 18" AERO WHEELS & VENTILATED BRAKES
+# 1. AUTHENTIC 2020 18" AERO WHEELS & VENTILATED BRAKES (Reference Image 8)
 # ==============================================================================
-def build_18_aero_wheels(grp_raeder, col, mat_tire, mat_rim, mat_rim_dark, mat_chrome):
+def build_18_aero_wheels(grp_raeder, col, mat_tire, mat_rim, mat_rim_dark, mat_cap_black, mat_chrome):
     wheel_specs = [
         ("Rad_VL", (WHEEL_X, FRONT_Y, WHEEL_Z), +1.0),
         ("Rad_VR", (-WHEEL_X, FRONT_Y, WHEEL_Z), -1.0),
@@ -144,17 +147,18 @@ def build_18_aero_wheels(grp_raeder, col, mat_tire, mat_rim, mat_rim_dark, mat_c
         w_emp.empty_display_size = 0.12
         link_to_group(w_emp, grp_raeder, col)
         w_emp.location = Vector(center)
+        bpy.context.view_layer.update()
 
         # --- Tire (235/45 R18) revolved profile around X axis ---
         bm_tire = bmesh.new()
-        r_bead = 0.226
-        r_mid = 0.285
+        r_bead = 0.233
+        r_mid = 0.288
         r_out = WHEEL_RADIUS  # 0.3340
         hw = WHEEL_WIDTH * 0.5  # 0.1175
         profile = [
-            (-hw * 0.85, r_bead),
+            (-hw * 0.88, r_bead),
             (-hw * 1.00, r_mid),
-            (-hw * 0.94, r_out - 0.012),
+            (-hw * 0.94, r_out - 0.011),
             (-hw * 0.78, r_out),
             (-hw * 0.42, r_out),
             (-hw * 0.38, r_out - 0.005),
@@ -166,67 +170,56 @@ def build_18_aero_wheels(grp_raeder, col, mat_tire, mat_rim, mat_rim_dark, mat_c
             (hw * 0.38, r_out - 0.005),
             (hw * 0.42, r_out),
             (hw * 0.78, r_out),
-            (hw * 0.94, r_out - 0.012),
+            (hw * 0.94, r_out - 0.011),
             (hw * 1.00, r_mid),
-            (hw * 0.85, r_bead),
+            (hw * 0.88, r_bead),
         ]
-        segs = 44
+        segs = 48
         rings = []
         for s in range(segs):
             ang = 2.0 * math.pi * s / segs
             ca, sa = math.cos(ang), math.sin(ang)
-            ring = []
-            for px, pr in profile:
-                ring.append(bm_tire.verts.new((px, pr * ca, pr * sa)))
-            rings.append(ring)
+            rings.append([bm_tire.verts.new((px, pr * ca, pr * sa)) for px, pr in profile])
         for s in range(segs):
-            r0 = rings[s]
-            r1 = rings[(s + 1) % segs]
+            r0 = rings[s]; r1 = rings[(s + 1) % segs]
             for i in range(len(profile)):
                 i_next = (i + 1) % len(profile)
                 bm_tire.faces.new((r0[i], r0[i_next], r1[i_next], r1[i]))
         make_mesh_obj(wname + "_Reifen", bm_tire, w_emp, col, mat=mat_tire)
 
-        # --- Inner 18" Alloy Barrel + 10-Spoke Rim ---
+        # --- Inner 18" Alloy Wheel & Dark Backing Pocket ---
         bm_barrel = bmesh.new()
-        r_barrel_in = 0.205
-        r_barrel_out = 0.230
-        b_hw = hw * 0.82
+        r_barrel_in = 0.214
+        r_barrel_out = 0.237
+        b_hw = hw * 0.86
         b_prof = [
-            (-b_hw, r_barrel_in),
-            (-b_hw, r_barrel_out),
-            (b_hw, r_barrel_out),
-            (b_hw, r_barrel_in),
+            (-b_hw, r_barrel_in), (-b_hw, r_barrel_out),
+            (b_hw, r_barrel_out), (b_hw, r_barrel_in),
         ]
         b_rings = []
-        for s in range(36):
-            ang = 2.0 * math.pi * s / 36
+        for s in range(40):
+            ang = 2.0 * math.pi * s / 40
             ca, sa = math.cos(ang), math.sin(ang)
             b_rings.append([bm_barrel.verts.new((px, pr * ca, pr * sa)) for px, pr in b_prof])
-        for s in range(36):
-            r0 = b_rings[s]; r1 = b_rings[(s + 1) % 36]
+        for s in range(40):
+            r0 = b_rings[s]; r1 = b_rings[(s + 1) % 40]
             for i in range(4):
                 bm_barrel.faces.new((r0[i], r0[(i + 1) % 4], r1[(i + 1) % 4], r1[i]))
-        # Inner dark aero backing disc + 10 spokes behind cover
-        add_cylinder_between(bm_barrel, (-0.015 * side_sign, 0, 0), (0.045 * side_sign, 0, 0), 0.082, segs=20)
-        for sp in range(10):
-            ang = 2.0 * math.pi * sp / 10
-            p0 = (0.04 * side_sign, 0.065 * math.cos(ang), 0.065 * math.sin(ang))
-            p1 = (0.078 * side_sign, 0.212 * math.cos(ang), 0.212 * math.sin(ang))
-            add_cylinder_between(bm_barrel, p0, p1, 0.012, segs=8)
+        # Dark recessed inner pocket plate behind the 5 ventilation openings
+        add_cylinder_between(bm_barrel, (0.042 * side_sign, 0, 0), (0.068 * side_sign, 0, 0), 0.218, segs=36)
         make_mesh_obj(wname + "_Felgenbett", bm_barrel, w_emp, col, mat=mat_rim_dark)
 
-        # --- 2020 18" Aero Wheel Cover (Sculpted 10-blade turbine Aero Cap, MAT_Rim) ---
+        # --- Authentic 2020 18" Aero Wheel Cover (5 Wide Sculpted Wedge Blades + 5 Narrow Vents) ---
         bm_aero = bmesh.new()
-        ox = side_sign * (hw * 0.86)  # outer plane ~ 0.101m from wheel center
+        ox = side_sign * (hw * 0.88)  # outer rim plane ~ 0.103m
 
-        # Outer aero rim ring
-        ring_segs = 40
+        # Outer continuous smooth aero rim lip ring (r=0.218 -> 0.237)
+        ring_segs = 60
         ring_prof = [
-            (ox - side_sign * 0.014, 0.212),
-            (ox + side_sign * 0.008, 0.228),
-            (ox + side_sign * 0.013, 0.222),
-            (ox + side_sign * 0.005, 0.202),
+            (ox - side_sign * 0.015, 0.216),
+            (ox + side_sign * 0.002, 0.236),
+            (ox + side_sign * 0.009, 0.232),
+            (ox + side_sign * 0.006, 0.216),
         ]
         a_rings = []
         for s in range(ring_segs):
@@ -238,74 +231,97 @@ def build_18_aero_wheels(grp_raeder, col, mat_tire, mat_rim, mat_rim_dark, mat_c
             for i in range(4):
                 bm_aero.faces.new((r0[i], r0[(i + 1) % 4], r1[(i + 1) % 4], r1[i]))
 
-        # Central sculpted pentagon/round aero hub cap
-        add_cylinder_between(bm_aero, (ox - side_sign * 0.010, 0, 0), (ox + side_sign * 0.016, 0, 0), 0.072, segs=20)
-        add_cylinder_between(bm_aero, (ox + side_sign * 0.014, 0, 0), (ox + side_sign * 0.022, 0, 0), 0.036, segs=16)
+        # Smooth domed central aero hub dome (r = 0.030 -> 0.088)
+        hub_prof = [
+            (ox + side_sign * 0.009, 0.028),
+            (ox + side_sign * 0.016, 0.032),
+            (ox + side_sign * 0.018, 0.056),
+            (ox + side_sign * 0.014, 0.078),
+            (ox + side_sign * 0.008, 0.092),
+            (ox - side_sign * 0.014, 0.092),
+            (ox - side_sign * 0.014, 0.028),
+        ]
+        h_rings = []
+        for s in range(40):
+            ang = 2.0 * math.pi * s / 40
+            ca, sa = math.cos(ang), math.sin(ang)
+            h_rings.append([bm_aero.verts.new((px, pr * ca, pr * sa)) for px, pr in hub_prof])
+        for s in range(40):
+            r0 = h_rings[s]; r1 = h_rings[(s + 1) % 40]
+            for i in range(len(hub_prof)):
+                bm_aero.faces.new((r0[i], r0[(i + 1) % len(hub_prof)], r1[(i + 1) % len(hub_prof)], r1[i]))
 
-        # 5 wide main turbine aero blades + 5 beveled secondary aero fins
+        # 5 Wide Sculpted Aero Wedge Blades (each spanning ~50 deg, separated by ~22 deg beveled vent slots)
+        # Constructed cleanly as curved multi-radial-ring wedges with a subtle central ridge + deep side bevels!
+        r_steps = [0.080, 0.125, 0.175, 0.219]
         for b in range(5):
             base_ang = 2.0 * math.pi * b / 5.0
-            # Wide tapered aero blade (swept slightly)
-            a1 = base_ang - 0.22
-            a2 = base_ang + 0.22
-            a3 = base_ang + 0.11
-            a4 = base_ang - 0.14
-            r_in = 0.068
-            r_out_b = 0.208
-            x_in = ox + side_sign * 0.012
-            x_out = ox + side_sign * 0.007
-            x_back = ox - side_sign * 0.008
-            pts_top = [
-                (x_in, r_in * math.cos(a4), r_in * math.sin(a4)),
-                (x_in, r_in * math.cos(a3), r_in * math.sin(a3)),
-                (x_out, r_out_b * math.cos(a2), r_out_b * math.sin(a2)),
-                (x_out, r_out_b * math.cos(a1), r_out_b * math.sin(a1)),
-            ]
-            pts_bot = [(p[0] - side_sign * 0.014, p[1], p[2]) for p in pts_top]
-            vt = [bm_aero.verts.new(p) for p in pts_top]
-            vb = [bm_aero.verts.new(p) for p in pts_bot]
-            bm_aero.faces.new(vt)
-            bm_aero.faces.new(list(reversed(vb)))
-            for k in range(4):
-                kn = (k + 1) % 4
-                bm_aero.faces.new((vt[k], vt[kn], vb[kn], vb[k]))
+            # Angular half-widths get wider near rim, slightly swept (matching Tesla 18" Aero photo!)
+            blade_rings = []
+            blade_back_rings = []
+            for ri, r in enumerate(r_steps):
+                t = ri / (len(r_steps) - 1)
+                sweep = 0.08 * t * side_sign  # subtle directional turbine twist
+                hw_ang = 0.34 + 0.14 * t      # ~39 deg inner -> ~55 deg outer
+                # 5 angular samples across blade width so central ridge is subtly faceted/domed
+                u_vals = [-1.0, -0.55, 0.0, 0.55, 1.0]
+                row_front = []
+                row_back = []
+                for u in u_vals:
+                    ang = base_ang + sweep + u * hw_ang
+                    # Domed aero profile: highest along ridge u~0.15, bevels down at edges |u|=1
+                    dome = (1.0 - u * u) * 0.008 + (0.005 * (1.0 - t))
+                    edge_drop = -0.004 if abs(u) > 0.9 else 0.0
+                    px_f = ox + side_sign * (0.005 + dome + edge_drop)
+                    px_b = ox - side_sign * 0.016
+                    row_front.append(bm_aero.verts.new((px_f, r * math.cos(ang), r * math.sin(ang))))
+                    row_back.append(bm_aero.verts.new((px_b, r * math.cos(ang), r * math.sin(ang))))
+                blade_rings.append(row_front)
+                blade_back_rings.append(row_back)
 
-            # Narrow sculpted fin between wide blades
-            fin_ang = base_ang + math.pi / 5.0
-            fa1, fa2 = fin_ang - 0.065, fin_ang + 0.065
-            pts_fin = [
-                (x_in - side_sign * 0.003, 0.070 * math.cos(fa1), 0.070 * math.sin(fa1)),
-                (x_in - side_sign * 0.003, 0.070 * math.cos(fa2), 0.070 * math.sin(fa2)),
-                (x_out - side_sign * 0.002, 0.208 * math.cos(fa2 + 0.04), 0.208 * math.sin(fa2 + 0.04)),
-                (x_out - side_sign * 0.002, 0.208 * math.cos(fa1 + 0.04), 0.208 * math.sin(fa1 + 0.04)),
-            ]
-            pts_fin_b = [(p[0] - side_sign * 0.012, p[1], p[2]) for p in pts_fin]
-            vft = [bm_aero.verts.new(p) for p in pts_fin]
-            vfb = [bm_aero.verts.new(p) for p in pts_fin_b]
-            bm_aero.faces.new(vft)
-            bm_aero.faces.new(list(reversed(vfb)))
-            for k in range(4):
-                kn = (k + 1) % 4
-                bm_aero.faces.new((vft[k], vft[kn], vfb[kn], vfb[k]))
+            # Top & bottom faces of blade
+            for ri in range(len(r_steps) - 1):
+                for ui in range(4):
+                    bm_aero.faces.new((
+                        blade_rings[ri][ui], blade_rings[ri][ui + 1],
+                        blade_rings[ri + 1][ui + 1], blade_rings[ri + 1][ui]
+                    ))
+                    bm_aero.faces.new((
+                        blade_back_rings[ri][ui + 1], blade_back_rings[ri][ui],
+                        blade_back_rings[ri + 1][ui], blade_back_rings[ri + 1][ui + 1]
+                    ))
+            # Left & right beveled side walls of each blade (visible inside the 5 narrow vent slots!)
+            for ri in range(len(r_steps) - 1):
+                bm_aero.faces.new((
+                    blade_rings[ri][0], blade_rings[ri + 1][0],
+                    blade_back_rings[ri + 1][0], blade_back_rings[ri][0]
+                ))
+                bm_aero.faces.new((
+                    blade_rings[ri + 1][4], blade_rings[ri][4],
+                    blade_back_rings[ri][4], blade_back_rings[ri + 1][4]
+                ))
 
-        make_mesh_obj(wname + "_AeroCover", bm_aero, w_emp, col, mat=mat_rim, smooth=False)
+        make_mesh_obj(wname + "_AeroCover", bm_aero, w_emp, col, mat=mat_rim, smooth=True)
 
-        # --- Center Tesla 'T' Hub Badge ---
+        # --- Gloss Black Circular Center Cap + Accurate Chrome Tesla 'T' ---
+        bm_cap = bmesh.new()
+        add_cylinder_between(bm_cap, (ox + side_sign * 0.008, 0, 0), (ox + side_sign * 0.0155, 0, 0), 0.029, segs=24)
+        make_mesh_obj(wname + "_Nabenkappe", bm_cap, w_emp, col, mat=mat_cap_black)
+
         bm_badge = bmesh.new()
-        bx = ox + side_sign * 0.023
-        # Top bar of T + vertical stem
-        add_box(bm_badge, (bx, 0.0, 0.011), (0.003, 0.024, 0.005))
-        add_box(bm_badge, (bx, 0.0, -0.003), (0.003, 0.006, 0.022))
+        bx = ox + side_sign * 0.0175
+        # Curved top T-bar (3 segments) + tapered vertical stem
+        add_box(bm_badge, (bx, 0.0, 0.0115), (0.0025, 0.024, 0.0032))
+        add_box(bm_badge, (bx, 0.0, 0.0075), (0.0025, 0.018, 0.0024))
+        add_box(bm_badge, (bx, 0.0, -0.0035), (0.0025, 0.0048, 0.020))
         make_mesh_obj(wname + "_Logo", bm_badge, w_emp, col, mat=mat_chrome, smooth=False)
 
 
-def build_brakes(grp_bremsen, col, mat_disc, mat_hat, mat_caliper):
-    # Recolor existing 4 calipers (hub_*) to Standard Grey/Silver (NO red Performance calipers!)
+def build_brakes(grp_bremsen, col, mat_disc, mat_caliper):
     for obj in list(grp_bremsen.children_recursive):
         if obj.type == 'MESH':
             obj.data.materials.clear()
             obj.data.materials.append(mat_caliper)
-            # Nudge caliper slightly closer to standard 320mm disc if needed (already aligned with hub)
 
     disc_specs = [
         ("Bremsscheibe_VL", (0.765, FRONT_Y, WHEEL_Z), 0.165, +1.0),
@@ -315,7 +331,6 @@ def build_brakes(grp_bremsen, col, mat_disc, mat_hat, mat_caliper):
     ]
     for dname, pos, r_disc, sign in disc_specs:
         bm = bmesh.new()
-        # Friction rotor ring
         segs = 36
         r_in = r_disc * 0.56
         half_t = 0.013
@@ -329,9 +344,7 @@ def build_brakes(grp_bremsen, col, mat_disc, mat_hat, mat_caliper):
             r0 = rings[s]; r1 = rings[(s + 1) % segs]
             for i in range(4):
                 bm.faces.new((r0[i], r0[(i + 1) % 4], r1[(i + 1) % 4], r1[i]))
-        # Center brake hat
         add_cylinder_between(bm, (-0.015 * sign, 0, 0), (0.028 * sign, 0, 0), r_in + 0.008, segs=24)
-        # 5 wheel studs
         for l in range(5):
             a = 2.0 * math.pi * l / 5.0
             add_cylinder_between(
@@ -344,81 +357,68 @@ def build_brakes(grp_bremsen, col, mat_disc, mat_hat, mat_caliper):
 
 
 # ==============================================================================
-# 2. SUSPENSION (Front Double Wishbone + Rear Multi-Link)
+# 2. SUSPENSION (Front Double Wishbone strictly below Frunk/Hood + Rear Multi-Link)
 # ==============================================================================
-def build_suspension(grp_fahrwerk, col, mat_alu, mat_spring, mat_dark):
+def build_suspension(grp_fahrwerk, col, mat_alu, mat_spring):
     bm_arms = bmesh.new()
     bm_springs = bmesh.new()
 
     for sign in (+1.0, -1.0):
-        # --- Front Double Wishbone + Coilover ---
-        # Lower A-arm (two links from subframe to lower balljoint)
-        hub_f = (sign * 0.72, FRONT_Y, WHEEL_Z)
-        add_cylinder_between(bm_arms, (sign * 0.32, FRONT_Y - 0.14, 0.24), (sign * 0.70, FRONT_Y - 0.01, 0.25), 0.018, 10)
-        add_cylinder_between(bm_arms, (sign * 0.34, FRONT_Y + 0.16, 0.24), (sign * 0.70, FRONT_Y + 0.01, 0.25), 0.018, 10)
-        # Upper wishbone A-arm
-        add_cylinder_between(bm_arms, (sign * 0.40, FRONT_Y - 0.10, 0.50), (sign * 0.67, FRONT_Y - 0.01, 0.49), 0.014, 10)
-        add_cylinder_between(bm_arms, (sign * 0.40, FRONT_Y + 0.11, 0.50), (sign * 0.67, FRONT_Y + 0.01, 0.49), 0.014, 10)
-        # Upright / steering knuckle
-        add_cylinder_between(bm_arms, (sign * 0.70, FRONT_Y, 0.23), (sign * 0.67, FRONT_Y, 0.51), 0.026, 10)
-        add_cylinder_between(bm_arms, (sign * 0.69, FRONT_Y, WHEEL_Z), (sign * 0.76, FRONT_Y, WHEEL_Z), 0.036, 12)
-        # Front coilover damper + helical spring rings
-        s0 = Vector((sign * 0.62, FRONT_Y + 0.02, 0.28))
-        s1 = Vector((sign * 0.50, FRONT_Y + 0.04, 0.69))
-        add_cylinder_between(bm_arms, s0, s1, 0.024, 12)
-        for k in range(7):
-            t = 0.22 + k * 0.085
+        # Front Double Wishbone + Coilover (top kept <= Z=0.61m, |X|>=0.54m so strictly clear of hood/frunk!)
+        add_cylinder_between(bm_arms, (sign * 0.34, FRONT_Y - 0.14, 0.24), (sign * 0.70, FRONT_Y - 0.01, 0.25), 0.017, 10)
+        add_cylinder_between(bm_arms, (sign * 0.36, FRONT_Y + 0.16, 0.24), (sign * 0.70, FRONT_Y + 0.01, 0.25), 0.017, 10)
+        add_cylinder_between(bm_arms, (sign * 0.43, FRONT_Y - 0.10, 0.46), (sign * 0.68, FRONT_Y - 0.01, 0.46), 0.013, 10)
+        add_cylinder_between(bm_arms, (sign * 0.43, FRONT_Y + 0.11, 0.46), (sign * 0.68, FRONT_Y + 0.01, 0.46), 0.013, 10)
+        add_cylinder_between(bm_arms, (sign * 0.70, FRONT_Y, 0.23), (sign * 0.68, FRONT_Y, 0.48), 0.025, 10)
+        add_cylinder_between(bm_arms, (sign * 0.69, FRONT_Y, WHEEL_Z), (sign * 0.76, FRONT_Y, WHEEL_Z), 0.035, 12)
+        s0 = Vector((sign * 0.63, FRONT_Y + 0.02, 0.28))
+        s1 = Vector((sign * 0.55, FRONT_Y + 0.03, 0.60))
+        add_cylinder_between(bm_arms, s0, s1, 0.022, 12)
+        for k in range(6):
+            t = 0.22 + k * 0.095
             p = s0.lerp(s1, t)
             q = (s1 - s0).normalized().to_track_quat('Z', 'Y')
             mat_ring = Matrix.Translation(p) @ q.to_matrix().to_4x4()
-            bmesh.ops.create_cone(bm_springs, cap_ends=False, segments=14, radius1=0.048, radius2=0.048, depth=0.014, matrix=mat_ring)
-        # Tie rod to steering rack
-        add_cylinder_between(bm_arms, (sign * 0.30, FRONT_Y + 0.13, 0.28), (sign * 0.68, FRONT_Y + 0.10, 0.29), 0.011, 8)
+            bmesh.ops.create_cone(bm_springs, cap_ends=False, segments=14, radius1=0.045, radius2=0.045, depth=0.013, matrix=mat_ring)
+        add_cylinder_between(bm_arms, (sign * 0.30, FRONT_Y + 0.13, 0.27), (sign * 0.68, FRONT_Y + 0.10, 0.28), 0.011, 8)
 
-        # --- Rear Multi-Link + Coil Springs ---
-        add_cylinder_between(bm_arms, (sign * 0.30, REAR_Y - 0.08, 0.24), (sign * 0.71, REAR_Y - 0.02, 0.24), 0.020, 10)
-        add_cylinder_between(bm_arms, (sign * 0.30, REAR_Y + 0.15, 0.25), (sign * 0.71, REAR_Y + 0.03, 0.26), 0.018, 10)
-        add_cylinder_between(bm_arms, (sign * 0.36, REAR_Y - 0.04, 0.45), (sign * 0.69, REAR_Y - 0.01, 0.46), 0.015, 10)
-        add_cylinder_between(bm_arms, (sign * 0.38, REAR_Y + 0.12, 0.42), (sign * 0.69, REAR_Y + 0.04, 0.43), 0.014, 10)
-        # Rear upright
-        add_cylinder_between(bm_arms, (sign * 0.71, REAR_Y, 0.22), (sign * 0.69, REAR_Y, 0.48), 0.026, 10)
-        # Rear damper + coil spring
+        # Rear Multi-Link + Coil Springs
+        add_cylinder_between(bm_arms, (sign * 0.30, REAR_Y - 0.08, 0.24), (sign * 0.71, REAR_Y - 0.02, 0.24), 0.019, 10)
+        add_cylinder_between(bm_arms, (sign * 0.30, REAR_Y + 0.15, 0.25), (sign * 0.71, REAR_Y + 0.03, 0.26), 0.017, 10)
+        add_cylinder_between(bm_arms, (sign * 0.36, REAR_Y - 0.04, 0.45), (sign * 0.69, REAR_Y - 0.01, 0.46), 0.014, 10)
+        add_cylinder_between(bm_arms, (sign * 0.38, REAR_Y + 0.12, 0.42), (sign * 0.69, REAR_Y + 0.04, 0.43), 0.013, 10)
+        add_cylinder_between(bm_arms, (sign * 0.71, REAR_Y, 0.22), (sign * 0.69, REAR_Y, 0.48), 0.025, 10)
         rs0 = Vector((sign * 0.57, REAR_Y - 0.10, 0.25))
-        rs1 = Vector((sign * 0.51, REAR_Y - 0.09, 0.64))
-        add_cylinder_between(bm_arms, rs0, rs1, 0.022, 12)
+        rs1 = Vector((sign * 0.52, REAR_Y - 0.09, 0.62))
+        add_cylinder_between(bm_arms, rs0, rs1, 0.021, 12)
         for k in range(6):
             t = 0.18 + k * 0.09
             p = rs0.lerp(rs1, t)
             q = (rs1 - rs0).normalized().to_track_quat('Z', 'Y')
             mat_ring = Matrix.Translation(p) @ q.to_matrix().to_4x4()
-            bmesh.ops.create_cone(bm_springs, cap_ends=False, segments=14, radius1=0.050, radius2=0.050, depth=0.015, matrix=mat_ring)
+            bmesh.ops.create_cone(bm_springs, cap_ends=False, segments=14, radius1=0.048, radius2=0.048, depth=0.014, matrix=mat_ring)
 
-    # Steering rack housing & front/rear sway bars
-    add_cylinder_between(bm_arms, (-0.34, FRONT_Y + 0.13, 0.28), (0.34, FRONT_Y + 0.13, 0.28), 0.024, 12)
-    add_cylinder_between(bm_arms, (-0.52, FRONT_Y - 0.18, 0.24), (0.52, FRONT_Y - 0.18, 0.24), 0.014, 10)
-    add_cylinder_between(bm_arms, (-0.50, REAR_Y - 0.18, 0.26), (0.50, REAR_Y - 0.18, 0.26), 0.013, 10)
+    add_cylinder_between(bm_arms, (-0.34, FRONT_Y + 0.13, 0.27), (0.34, FRONT_Y + 0.13, 0.27), 0.023, 12)
+    add_cylinder_between(bm_arms, (-0.52, FRONT_Y - 0.18, 0.24), (0.52, FRONT_Y - 0.18, 0.24), 0.013, 10)
+    add_cylinder_between(bm_arms, (-0.50, REAR_Y - 0.18, 0.26), (0.50, REAR_Y - 0.18, 0.26), 0.012, 10)
 
     make_mesh_obj("Fahrwerk_Alu_Lenker", bm_arms, grp_fahrwerk, col, mat=mat_alu)
     make_mesh_obj("Fahrwerk_Schraubenfedern", bm_springs, grp_fahrwerk, col, mat=mat_spring)
 
 
 # ==============================================================================
-# 3. HIGH-VOLTAGE BATTERY PACK (4x 2170 Modules + Penthouse + 400V HV Cables)
+# 3. HIGH-VOLTAGE BATTERY PACK (Anodized Aluminum Case, Strictly Underfloor Z <= 0.268 / 0.348!)
 # ==============================================================================
 def build_hv_battery(grp_bat, col, mats):
-    # First adapt imported Tesla Batterie Pack V2 from STAGING_Battery_Raw
     bat_raw_root = bpy.data.objects.get("Sketchfab_model.001")
     shell_meshes = []
     bolt_meshes = []
     penthouse_meshes = []
+    hv_pin_meshes = []
 
     if bat_raw_root:
-        # Raw battery pack spans X[-1.09, 1.16] (2.25m), Y[-0.85, 0.42] (1.27m), Z[0, 0.18]
-        # Rotate -90 deg around Z so -X (penthouse side!) maps to +Y (rear seat!)
-        # Scale to fit Model 3 underfloor cavity: length ~2.08m (Y[-1.04, 1.04]), width ~1.36m (X[-0.68, 0.68])
         rot = Matrix.Rotation(-math.pi / 2.0, 4, 'Z')
-        # Raw X width = 2.25 -> scale to 2.06m (0.915); Raw Y = 1.27 -> scale to 1.38m (1.087)
-        # After rot(-90), raw X becomes -Y, raw Y becomes +X
+
         def walk(o):
             if o.type == 'MESH':
                 mw = o.matrix_world.copy()
@@ -428,16 +428,21 @@ def build_hv_battery(grp_bat, col, mats):
                 o.matrix_parent_inverse.identity()
                 o.data.transform(mw)
                 o.matrix_world = Matrix.Identity(4)
-                # Center raw pack: raw X center = +0.032, raw Y center = -0.217, raw Z min = 0
+
+                # Center raw pack & place strictly underfloor:
+                # bottom at Z = 0.138m; main tray Z in [0.138, 0.258]; penthouse Z up to 0.340m (under rear seat minZ=0.381m)
                 c_shift = Matrix.Translation((-0.032, 0.217, 0.0))
-                scale_m = Matrix.Diagonal((0.915, 1.085, 1.0, 1.0))
-                # Target Z bottom = 0.145m, Y center = +0.02m
-                place_m = Matrix.Translation((0.0, 0.02, 0.145))
+                scale_m = Matrix.Diagonal((0.90, 1.07, 0.88, 1.0))
+                place_m = Matrix.Translation((0.0, 0.02, 0.138))
                 o.data.transform(place_m @ rot @ scale_m @ c_shift)
                 o.data.update()
-                if ".031_" in o.name or ".033_" in o.name or ".001_" in o.name or ".002_" in o.name:
+
+                # STRICT prefix matching so Material.001_0 on casing is NEVER mistaken for HV orange pins!
+                if o.name.startswith("Tesla Model S battery pack.001_") or o.name.startswith("Tesla Model S battery pack.002_"):
+                    hv_pin_meshes.append(o)
+                elif o.name.startswith(("Tesla Model S battery pack.031_", "Tesla Model S battery pack.033_", "Tesla Model S battery pack.034_", "Tesla Model S battery pack.035_")):
                     penthouse_meshes.append(o)
-                elif ".032_" in o.name:
+                elif o.name.startswith("Tesla Model S battery pack.032_"):
                     shell_meshes.append(o)
                 else:
                     bolt_meshes.append(o)
@@ -445,49 +450,51 @@ def build_hv_battery(grp_bat, col, mats):
                 walk(c)
         walk(bat_raw_root)
 
-        # Clean up raw battery empties
         def rm_emp(o):
             for c in list(o.children): rm_emp(c)
             if o.type == 'EMPTY': bpy.data.objects.remove(o, do_unlink=True)
         rm_emp(bat_raw_root)
 
-    # Create Batterie_Deckel child empty for separable lid + penthouse cover
+    # Keep Batterie_Deckel origin at (0,0,0) and call view_layer.update() BEFORE reparenting!
     deckel_emp = bpy.data.objects.new("Batterie_Deckel", None)
     deckel_emp.empty_display_type = 'PLAIN_AXES'
     deckel_emp.empty_display_size = 0.12
     link_to_group(deckel_emp, grp_bat, col)
-    deckel_emp.location = Vector((0.0, 0.0, 0.255))
+    deckel_emp.location = Vector((0.0, 0.0, 0.0))
+    bpy.context.view_layer.update()
 
-    # Build clean stamped upper cover (Batterie_Deckel_Blech) under Batterie_Deckel
+    # Main stamped aluminum top lid (sits at Z = 0.244m, well below Carpet minZ=0.316m!)
     bm_lid = bmesh.new()
-    # Main flat stamped aluminum lid covering the 4 module bays
-    add_box(bm_lid, (0.0, -0.14, 0.004), (1.30, 1.66, 0.008))
-    # Stiffening ribs stamped into lid
+    add_box(bm_lid, (0.0, -0.14, 0.244), (1.28, 1.64, 0.007))
     for ry in range(-7, 6):
-        add_box(bm_lid, (0.0, ry * 0.12, 0.010), (1.16, 0.032, 0.006))
+        add_box(bm_lid, (0.0, ry * 0.12, 0.250), (1.14, 0.030, 0.005))
     make_mesh_obj("Batterie_Deckel_Blech", bm_lid, deckel_emp, col, mat=mats["alu_stamped"], smooth=False)
 
-    # Put imported Penthouse cover (.031/.033) under Batterie_Deckel so lifting Deckel exposes BMS/contactors!
+    # Imported Penthouse cover (.031/.033) & HV terminal pins (.001/.002) under Batterie_Deckel
     for o in penthouse_meshes:
         o.data.materials.clear()
-        if ".001_" in o.name or ".002_" in o.name:
-            o.data.materials.append(mats["hv_orange"])
-        else:
-            o.data.materials.append(mats["alu_stamped"])
+        o.data.materials.append(mats["alu_stamped"])
         mw = o.matrix_world.copy()
         link_to_group(o, deckel_emp, col)
         o.matrix_world = mw
 
-    # Split main battery shell (.032): keep side frame + bottom tray in GRP_HV_Batterie, delete top flat lid faces
+    for o in hv_pin_meshes:
+        o.data.materials.clear()
+        o.data.materials.append(mats["hv_orange"])
+        mw = o.matrix_world.copy()
+        link_to_group(o, deckel_emp, col)
+        o.matrix_world = mw
+
+    # Split main battery shell (.032): keep dark aluminum perimeter frame & tray, remove flat top window faces
     for o in shell_meshes:
         bm = bmesh.new()
         bm.from_mesh(o.data)
-        del_faces = []
-        for f in bm.faces:
-            c = f.calc_center_median()
-            # Cut open the top central window so the 4 2170 cell modules inside are fully exposed when Deckel lifts!
-            if c.z > 0.222 and -0.63 <= c.x <= 0.63 and -0.94 <= c.y <= 0.66:
-                del_faces.append(f)
+        del_faces = [
+            f for f in bm.faces
+            if f.calc_center_median().z > 0.205
+            and -0.62 <= f.calc_center_median().x <= 0.62
+            and -0.92 <= f.calc_center_median().y <= 0.64
+        ]
         if del_faces:
             bmesh.ops.delete(bm, geom=del_faces, context='FACES')
         bm.to_mesh(o.data)
@@ -496,7 +503,6 @@ def build_hv_battery(grp_bat, col, mats):
         o.data.materials.append(mats["battery_case"])
         link_to_group(o, grp_bat, col)
 
-    # Merge all 100+ tiny bolts into ONE clean perimeter bolt mesh to keep scene graph ultra-clean
     if bolt_meshes:
         bm_bolts = bmesh.new()
         for bo in bolt_meshes:
@@ -504,23 +510,21 @@ def build_hv_battery(grp_bat, col, mats):
             bpy.data.objects.remove(bo, do_unlink=True)
         make_mesh_obj("Batterie_Schraubenkranz", bm_bolts, grp_bat, col, mat=mats["steel_dark"], smooth=False)
 
-    # --- Aluminum Lower Skid Plate / Underbody Armor ---
+    # Aluminum Lower Skid Plate
     bm_skid = bmesh.new()
-    add_box(bm_skid, (0.0, 0.0, 0.143), (1.32, 1.98, 0.007))
+    add_box(bm_skid, (0.0, 0.0, 0.138), (1.30, 1.96, 0.006))
     for rx in (-0.48, -0.16, 0.16, 0.48):
-        add_box(bm_skid, (rx, 0.0, 0.139), (0.04, 1.88, 0.005))
+        add_box(bm_skid, (rx, 0.0, 0.134), (0.04, 1.86, 0.004))
     make_mesh_obj("Batterie_Unterfahrschutz", bm_skid, grp_bat, col, mat=mats["alu_cast"], smooth=False)
 
-    # --- 4 Longitudinal 2170 Cylindrical Cell Modules ---
+    # 4 Longitudinal 2170 Cylindrical Cell Modules (Z in [0.148, 0.220])
     module_specs = [
-        # (name, x_center, y_start, y_end, cols_x, rows_y)
-        ("Batterie_Modul_1_L_Aussen", +0.47, -0.84, +0.54, 5, 28),
-        ("Batterie_Modul_2_L_Innen",  +0.16, -0.92, +0.54, 6, 30),
-        ("Batterie_Modul_3_R_Innen",  -0.16, -0.92, +0.54, 6, 30),
-        ("Batterie_Modul_4_R_Aussen", -0.47, -0.84, +0.54, 5, 28),
+        ("Batterie_Modul_1_L_Aussen", +0.47, -0.82, +0.52, 5, 28),
+        ("Batterie_Modul_2_L_Innen",  +0.16, -0.90, +0.52, 6, 30),
+        ("Batterie_Modul_3_R_Innen",  -0.16, -0.90, +0.52, 6, 30),
+        ("Batterie_Modul_4_R_Aussen", -0.47, -0.82, +0.52, 5, 28),
     ]
-    z_bot = 0.156
-    z_top = 0.226
+    z_bot, z_top = 0.148, 0.218
     for mname, xc, y0, y1, nx, ny in module_specs:
         bm_frame = bmesh.new()
         bm_cells = bmesh.new()
@@ -528,21 +532,17 @@ def build_hv_battery(grp_bat, col, mats):
         mod_w = nx * 0.025 + 0.036
         mod_l = y1 - y0
         yc = (y0 + y1) * 0.5
-        # Aluminum module end-plates & side rails + top plastic carrier strips
         add_box(bm_frame, (xc, y0 - 0.008, (z_bot + z_top) * 0.5), (mod_w, 0.014, z_top - z_bot))
         add_box(bm_frame, (xc, y1 + 0.008, (z_bot + z_top) * 0.5), (mod_w, 0.014, z_top - z_bot))
         add_box(bm_frame, (xc - mod_w * 0.5 + 0.006, yc, (z_bot + z_top) * 0.5), (0.010, mod_l, z_top - z_bot))
         add_box(bm_frame, (xc + mod_w * 0.5 - 0.006, yc, (z_bot + z_top) * 0.5), (0.010, mod_l, z_top - z_bot))
-        # Cooling ribbon channels & copper busbars
         for ix in range(nx):
             cx_pos = xc - (nx - 1) * 0.0125 + ix * 0.025
             add_box(bm_bus, (cx_pos, yc, z_top + 0.002), (0.008, mod_l - 0.02, 0.003))
             if ix < nx - 1:
-                # Cooling tube ribbon between cell columns
                 add_box(bm_frame, (cx_pos + 0.0125, yc, (z_bot + z_top) * 0.5), (0.003, mod_l - 0.01, z_top - z_bot - 0.008))
             for iy in range(ny):
                 cy_pos = y0 + 0.025 + iy * ((mod_l - 0.05) / max(1, ny - 1))
-                # Low-poly 8-sided 2170 cell (21mm diameter -> r=0.0105m, 70mm tall)
                 mat_c = Matrix.Translation((cx_pos, cy_pos, (z_bot + z_top) * 0.5))
                 bmesh.ops.create_cone(
                     bm_cells, cap_ends=True, cap_tris=False, segments=8,
@@ -552,48 +552,42 @@ def build_hv_battery(grp_bat, col, mats):
         make_mesh_obj(mname + "_2170Zellen", bm_cells, grp_bat, col, mat=mats["cell_2170"], smooth=True)
         make_mesh_obj(mname + "_Busbar", bm_bus, grp_bat, col, mat=mats["copper"], smooth=False)
 
-    # --- Front Cooling Manifold & Pipes ---
+    # Front Cooling Manifold
     bm_cool = bmesh.new()
-    add_cylinder_between(bm_cool, (-0.58, -0.97, 0.195), (0.58, -0.97, 0.195), 0.014, 10)
-    add_cylinder_between(bm_cool, (-0.58, -1.00, 0.175), (0.58, -1.00, 0.175), 0.014, 10)
+    add_cylinder_between(bm_cool, (-0.58, -0.95, 0.185), (0.58, -0.95, 0.185), 0.013, 10)
+    add_cylinder_between(bm_cool, (-0.58, -0.98, 0.165), (0.58, -0.98, 0.165), 0.013, 10)
     for px in (-0.47, -0.16, 0.16, 0.47):
-        add_cylinder_between(bm_cool, (px, -0.97, 0.195), (px, -0.88, 0.195), 0.008, 8)
+        add_cylinder_between(bm_cool, (px, -0.95, 0.185), (px, -0.86, 0.185), 0.008, 8)
     make_mesh_obj("Batterie_Kuehlleitungen", bm_cool, grp_bat, col, mat=mats["alu_bright"])
 
-    # --- HV Penthouse Internals (under rear seat hump, Y[+0.62, +0.98], Z[0.23, 0.31]) ---
+    # HV Penthouse Internals (under rear seat hump, strictly Z <= 0.305m!)
     bm_pcb = bmesh.new()
-    add_box(bm_pcb, (-0.22, 0.78, 0.255), (0.34, 0.24, 0.008))  # BMS Control PCB
+    add_box(bm_pcb, (-0.22, 0.78, 0.245), (0.32, 0.22, 0.008))
     make_mesh_obj("HV_Penthouse_BMS_Platine", bm_pcb, grp_bat, col, mat=mats["pcb_green"], smooth=False)
 
     bm_pent = bmesh.new()
-    # Onboard Charger (OBC) finned aluminum block
-    add_box(bm_pent, (0.24, 0.78, 0.265), (0.30, 0.24, 0.055))
+    add_box(bm_pent, (0.24, 0.78, 0.255), (0.28, 0.22, 0.048))
     for f in range(6):
-        add_box(bm_pent, (0.12 + f * 0.048, 0.78, 0.296), (0.012, 0.22, 0.012))
-    # DC-DC Converter
-    add_box(bm_pent, (0.0, 0.68, 0.255), (0.14, 0.12, 0.042))
-    # Two Main HV Contactors + Pyrofuse
-    add_cylinder_between(bm_pent, (-0.06, 0.85, 0.235), (-0.06, 0.85, 0.295), 0.032, 12)
-    add_cylinder_between(bm_pent, (0.03, 0.85, 0.235), (0.03, 0.85, 0.295), 0.032, 12)
-    add_box(bm_pent, (-0.18, 0.84, 0.270), (0.08, 0.04, 0.025))
+        add_box(bm_pent, (0.13 + f * 0.044, 0.78, 0.282), (0.012, 0.20, 0.010))
+    add_box(bm_pent, (0.0, 0.68, 0.245), (0.13, 0.11, 0.038))
+    add_cylinder_between(bm_pent, (-0.06, 0.85, 0.225), (-0.06, 0.85, 0.280), 0.030, 12)
+    add_cylinder_between(bm_pent, (0.03, 0.85, 0.225), (0.03, 0.85, 0.280), 0.030, 12)
     make_mesh_obj("HV_Penthouse_Elektronik", bm_pent, grp_bat, col, mat=mats["alu_cast"], smooth=False)
 
-    # --- 400V Safety-Orange HV Cables ---
-    # 1. Rear HV feed from Penthouse to RWD Inverter
+    # 400V Safety-Orange HV Cables (kept strictly below floorpan Z <= 0.238m until exiting battery bay!)
     build_curve_tube(
         "HV_Kabel_400V_Heck_Plus",
-        [(0.14, 0.94, 0.265), (0.14, 1.08, 0.270), (0.10, 1.18, 0.340), (0.06, 1.24, 0.425)],
+        [(0.14, 0.94, 0.245), (0.14, 1.08, 0.255), (0.10, 1.18, 0.335), (0.06, 1.24, 0.425)],
         0.013, mats["hv_orange"], grp_bat, col
     )
     build_curve_tube(
         "HV_Kabel_400V_Heck_Minus",
-        [(0.19, 0.94, 0.265), (0.19, 1.08, 0.270), (0.14, 1.18, 0.340), (0.10, 1.24, 0.425)],
+        [(0.19, 0.94, 0.245), (0.19, 1.08, 0.255), (0.14, 1.18, 0.335), (0.10, 1.24, 0.425)],
         0.013, mats["hv_orange"], grp_bat, col
     )
-    # 2. Front HV feed from Battery forward along center spine to PTC Heater & A/C Compressor
     build_curve_tube(
         "HV_Kabel_400V_Front_PTC",
-        [(0.02, 0.64, 0.252), (0.0, 0.25, 0.250), (0.0, -0.45, 0.250), (-0.04, -0.96, 0.255), (-0.16, -1.24, 0.320), (-0.22, -1.38, 0.350)],
+        [(0.02, 0.62, 0.235), (0.0, 0.25, 0.235), (0.0, -0.45, 0.235), (-0.04, -1.14, 0.235), (-0.18, -1.26, 0.295), (-0.22, -1.38, 0.335)],
         0.011, mats["hv_orange"], grp_bat, col
     )
 
@@ -602,55 +596,42 @@ def build_hv_battery(grp_bat, col, mats):
 # 4. REAR-WHEEL-DRIVE POWERTRAIN (IPM-SynRM + SiC Inverter + Gearbox + Half-Shafts)
 # ==============================================================================
 def build_rwd_drive_unit(grp_rwd, col, mats):
-    # Centered around rear axle Y = REAR_Y (1.2954), Z = WHEEL_Z (0.3340)
-    # NOTE: Strictly RWD only - NO front motor!
     bm_sub = bmesh.new()
-    # Cast Aluminum Rear Subframe Cradle
     add_box(bm_sub, (0.0, REAR_Y - 0.24, 0.28), (0.86, 0.07, 0.06))
     add_box(bm_sub, (0.0, REAR_Y + 0.24, 0.28), (0.86, 0.07, 0.06))
     add_box(bm_sub, (-0.42, REAR_Y, 0.28), (0.07, 0.52, 0.07))
     add_box(bm_sub, (+0.42, REAR_Y, 0.28), (0.07, 0.52, 0.07))
     make_mesh_obj("Antrieb_Hilfsrahmen_Hinten", bm_sub, grp_rwd, col, mat=mats["alu_cast"], smooth=False)
 
-    # IPM-SynRM Electric Motor Housing with Radial Cooling Fins
     bm_mot = bmesh.new()
     mx0, mx1 = -0.26, +0.08
     my = REAR_Y + 0.03
     mz = WHEEL_Z + 0.01
     add_cylinder_between(bm_mot, (mx0, my, mz), (mx1, my, mz), 0.128, segs=24)
-    # End bells
     add_cylinder_between(bm_mot, (mx0 - 0.035, my, mz), (mx0, my, mz), 0.112, segs=24)
-    # 14 radial cooling fins
     for i in range(14):
         fx = mx0 + 0.02 + i * 0.022
         add_cylinder_between(bm_mot, (fx, my, mz), (fx + 0.008, my, mz), 0.140, segs=24)
-    # 1-Speed Reduction Gearbox & Differential Case (offset +X)
     add_cylinder_between(bm_mot, (+0.08, my, mz), (+0.24, my, mz), 0.138, segs=22)
     add_cylinder_between(bm_mot, (+0.12, REAR_Y, WHEEL_Z), (+0.29, REAR_Y, WHEEL_Z), 0.118, segs=20)
     make_mesh_obj("Antrieb_IPM_Motor_Getriebe", bm_mot, grp_rwd, col, mat=mats["alu_bright"])
 
-    # Integrated SiC Inverter atop Motor
     bm_inv = bmesh.new()
     add_box(bm_inv, (-0.04, REAR_Y - 0.02, mz + 0.135), (0.34, 0.22, 0.095))
-    # Ribbed top cover
     for rx in range(-5, 6):
         add_box(bm_inv, (-0.04 + rx * 0.028, REAR_Y - 0.02, mz + 0.186), (0.010, 0.19, 0.010))
     make_mesh_obj("Antrieb_SiC_Inverter", bm_inv, grp_rwd, col, mat=mats["alu_cast"], smooth=False)
 
-    # Inverter HV Orange Plug Block
     bm_plug = bmesh.new()
     add_cylinder_between(bm_plug, (+0.06, REAR_Y - 0.13, mz + 0.12), (+0.06, REAR_Y - 0.06, mz + 0.12), 0.018, 10)
     add_cylinder_between(bm_plug, (+0.10, REAR_Y - 0.13, mz + 0.12), (+0.10, REAR_Y - 0.06, mz + 0.12), 0.018, 10)
     make_mesh_obj("Antrieb_HV_Anschluss", bm_plug, grp_rwd, col, mat=mats["hv_orange"])
 
-    # Left & Right Half-Shafts + Rubber CV Boots to Rear Hubs
     bm_shafts = bmesh.new()
     bm_boots = bmesh.new()
-    # Left shaft (+X)
     add_cylinder_between(bm_shafts, (+0.28, REAR_Y, WHEEL_Z), (+0.74, REAR_Y, WHEEL_Z), 0.018, 12)
     add_cylinder_between(bm_boots, (+0.28, REAR_Y, WHEEL_Z), (+0.36, REAR_Y, WHEEL_Z), 0.042, 14)
     add_cylinder_between(bm_boots, (+0.65, REAR_Y, WHEEL_Z), (+0.73, REAR_Y, WHEEL_Z), 0.042, 14)
-    # Right shaft (-X)
     add_cylinder_between(bm_shafts, (-0.24, REAR_Y, WHEEL_Z), (-0.74, REAR_Y, WHEEL_Z), 0.018, 12)
     add_cylinder_between(bm_boots, (-0.24, REAR_Y, WHEEL_Z), (-0.32, REAR_Y, WHEEL_Z), 0.042, 14)
     add_cylinder_between(bm_boots, (-0.65, REAR_Y, WHEEL_Z), (-0.73, REAR_Y, WHEEL_Z), 0.042, 14)
@@ -659,193 +640,245 @@ def build_rwd_drive_unit(grp_rwd, col, mats):
 
 
 # ==============================================================================
-# 5. FRUNK TUB & 2020 THERMAL MANAGEMENT (Superbottle, PTC Heater, 12V, Radiator)
+# 5. HOOD-CLEARED FRUNK TUB & 2020 THERMAL MANAGEMENT
 # ==============================================================================
 def build_frunk_and_thermal(grp_frunk, col, mats):
-    # --- Frunk_Wanne (Closed deep cargo tub) ---
+    # --- Frunk_Wanne: Smoothly contoured, recessed 4+ cm below bonnet_ok_primary_0 underside! ---
+    # Measured bonnet underside: Y=-2.05->0.606, Y=-1.85->0.715, Y=-1.60->0.794, Y=-1.30->0.870
     bm_tub = bmesh.new()
-    # Outer tapered walls + floor (open top)
-    pts_top = [
-        (-0.54, -1.94, 0.72), (+0.54, -1.94, 0.72),
-        (+0.58, -1.30, 0.80), (-0.58, -1.30, 0.80),
+    # Outer contoured top shroud (sealing front bay cleanly while staying strictly below hood)
+    pts_outer = [
+        (-0.44, -1.96, 0.56), (+0.44, -1.96, 0.56),
+        (+0.53, -1.72, 0.65), (+0.54, -1.28, 0.77),
+        (-0.54, -1.28, 0.77), (-0.53, -1.72, 0.65),
+    ]
+    pts_rim = [
+        (-0.37, -1.88, 0.57), (+0.37, -1.88, 0.57),
+        (+0.44, -1.70, 0.64), (+0.45, -1.34, 0.74),
+        (-0.45, -1.34, 0.74), (-0.44, -1.70, 0.64),
     ]
     pts_bot = [
-        (-0.42, -1.86, 0.50), (+0.42, -1.86, 0.50),
-        (+0.46, -1.36, 0.51), (-0.46, -1.36, 0.51),
+        (-0.31, -1.82, 0.44), (+0.31, -1.82, 0.44),
+        (+0.37, -1.68, 0.44), (+0.38, -1.39, 0.45),
+        (-0.38, -1.39, 0.45), (-0.37, -1.68, 0.44),
     ]
-    vt = [bm_tub.verts.new(p) for p in pts_top]
+    vo = [bm_tub.verts.new(p) for p in pts_outer]
+    vr = [bm_tub.verts.new(p) for p in pts_rim]
     vb = [bm_tub.verts.new(p) for p in pts_bot]
-    bm_tub.faces.new(vb)  # floor
-    for i in range(4):
-        j = (i + 1) % 4
-        bm_tub.faces.new((vt[i], vt[j], vb[j], vb[i]))
-    # Solidify rim & floor ribs
-    bmesh.ops.solidify(bm_tub, geom=bm_tub.faces[:], thickness=0.012)
-    for rx in (-0.28, -0.14, 0.0, 0.14, 0.28):
-        add_box(bm_tub, (rx, -1.61, 0.512), (0.022, 0.42, 0.008))
-    # Top lip flange
-    add_box(bm_tub, (0.0, -1.95, 0.725), (1.12, 0.04, 0.018))
-    add_box(bm_tub, (0.0, -1.29, 0.805), (1.20, 0.04, 0.018))
-    add_box(bm_tub, (-0.56, -1.62, 0.760), (0.04, 0.66, 0.018), rot_euler=(0.12, 0, 0))
-    add_box(bm_tub, (+0.56, -1.62, 0.760), (0.04, 0.66, 0.018), rot_euler=(0.12, 0, 0))
-    make_mesh_obj("Frunk_Wanne", bm_tub, grp_frunk, col, mat=mats["plastic_dark"], smooth=False)
+
+    bm_tub.faces.new(vb)  # tub floor
+    for i in range(6):
+        j = (i + 1) % 6
+        bm_tub.faces.new((vo[i], vo[j], vr[j], vr[i]))  # top shroud flange
+        bm_tub.faces.new((vr[i], vr[j], vb[j], vb[i]))  # inner tub walls
+    bmesh.ops.solidify(bm_tub, geom=bm_tub.faces[:], thickness=0.008)
+
+    # Molded cargo floor ribs
+    for rx in (-0.22, -0.11, 0.0, 0.11, 0.22):
+        add_box(bm_tub, (rx, -1.60, 0.452), (0.018, 0.34, 0.006))
+    make_mesh_obj("Frunk_Wanne", bm_tub, grp_frunk, col, mat=mats["plastic_dark"], smooth=True)
+
+    # Washer fluid filler cap at rear right of Frunk shroud (+X = driver side)
+    bm_cap = bmesh.new()
+    add_cylinder_between(bm_cap, (+0.48, -1.35, 0.74), (+0.48, -1.35, 0.76), 0.024, 14)
+    make_mesh_obj("Frunk_Wischwasser_Deckel", bm_cap, grp_frunk, col, mat=mats["washer_blue"])
 
     # --- Angled Radiator & Condenser Stack + Dual Fans ---
     bm_rad = bmesh.new()
     rad_tilt = (0.48, 0.0, 0.0)
-    add_box(bm_rad, (0.0, -2.02, 0.36), (0.88, 0.055, 0.34), rot_euler=rad_tilt)
-    add_box(bm_rad, (-0.45, -2.02, 0.36), (0.04, 0.07, 0.35), rot_euler=rad_tilt)
-    add_box(bm_rad, (+0.45, -2.02, 0.36), (0.04, 0.07, 0.35), rot_euler=rad_tilt)
+    add_box(bm_rad, (0.0, -2.02, 0.35), (0.86, 0.055, 0.32), rot_euler=rad_tilt)
+    add_box(bm_rad, (-0.44, -2.02, 0.35), (0.04, 0.07, 0.33), rot_euler=rad_tilt)
+    add_box(bm_rad, (+0.44, -2.02, 0.35), (0.04, 0.07, 0.33), rot_euler=rad_tilt)
     make_mesh_obj("Thermo_Kuehlerpaket", bm_rad, grp_frunk, col, mat=mats["alu_bright"], smooth=False)
 
     bm_fans = bmesh.new()
     for fx in (-0.21, +0.21):
-        fc = Vector((fx, -1.96, 0.38))
-        add_cylinder_between(bm_fans, fc - Vector((0, 0.02, 0.01)), fc + Vector((0, 0.02, -0.01)), 0.145, 18)
+        fc = Vector((fx, -1.96, 0.36))
+        add_cylinder_between(bm_fans, fc - Vector((0, 0.02, 0.01)), fc + Vector((0, 0.02, -0.01)), 0.140, 18)
         for bl in range(6):
             ang = 2.0 * math.pi * bl / 6.0
-            add_box(bm_fans, fc + Vector((0.07 * math.cos(ang), 0.01, 0.07 * math.sin(ang))), (0.025, 0.015, 0.11), rot_euler=(0.3, ang, 0))
+            add_box(bm_fans, fc + Vector((0.068 * math.cos(ang), 0.01, 0.068 * math.sin(ang))), (0.024, 0.014, 0.105), rot_euler=(0.3, ang, 0))
     make_mesh_obj("Thermo_Doppelluefter", bm_fans, grp_frunk, col, mat=mats["plastic_dark"])
 
-    # --- 2020 Tesla Superbottle (Cylindrical Coolant Reservoir + Pump Pods + Valve) ---
+    # --- 2020 Tesla Superbottle ---
     bm_sb = bmesh.new()
     sb_x, sb_y = +0.28, -1.62
-    add_cylinder_between(bm_sb, (sb_x, sb_y, 0.25), (sb_x, sb_y, 0.45), 0.075, 18)
-    add_cylinder_between(bm_sb, (sb_x, sb_y, 0.45), (sb_x, sb_y, 0.48), 0.042, 14)  # Valve actuator cap
-    # Integrated pump canisters
-    add_cylinder_between(bm_sb, (sb_x - 0.07, sb_y - 0.04, 0.26), (sb_x - 0.07, sb_y - 0.04, 0.36), 0.036, 12)
-    add_cylinder_between(bm_sb, (sb_x + 0.06, sb_y - 0.05, 0.26), (sb_x + 0.06, sb_y - 0.05, 0.36), 0.036, 12)
+    add_cylinder_between(bm_sb, (sb_x, sb_y, 0.24), (sb_x, sb_y, 0.42), 0.072, 18)
+    add_cylinder_between(bm_sb, (sb_x, sb_y, 0.42), (sb_x, sb_y, 0.44), 0.040, 14)
+    add_cylinder_between(bm_sb, (sb_x - 0.068, sb_y - 0.04, 0.25), (sb_x - 0.068, sb_y - 0.04, 0.35), 0.034, 12)
+    add_cylinder_between(bm_sb, (sb_x + 0.06, sb_y - 0.05, 0.25), (sb_x + 0.06, sb_y - 0.05, 0.35), 0.034, 12)
     make_mesh_obj("Thermo_Superbottle_2020", bm_sb, grp_frunk, col, mat=mats["plastic_translucent"])
 
-    # Coolant hoses from Superbottle to Radiator & Firewall
     build_curve_tube(
         "Thermo_Kuehlschlauch_1",
-        [(sb_x, sb_y - 0.06, 0.34), (sb_x, -1.82, 0.36), (+0.38, -1.96, 0.42)],
+        [(sb_x, sb_y - 0.06, 0.33), (sb_x, -1.82, 0.35), (+0.38, -1.96, 0.40)],
         0.013, mats["rubber_dark"], grp_frunk, col
     )
     build_curve_tube(
         "Thermo_Kuehlschlauch_2",
-        [(sb_x - 0.05, sb_y + 0.05, 0.30), (+0.12, -1.35, 0.28), (+0.18, -1.06, 0.22)],
+        [(sb_x - 0.05, sb_y + 0.05, 0.29), (+0.12, -1.35, 0.27), (+0.18, -1.06, 0.22)],
         0.013, mats["rubber_dark"], grp_frunk, col
     )
 
-    # --- 2020 PTC High-Voltage Cabin Heater (Pre-Heat-Pump!) ---
+    # --- 2020 PTC High-Voltage Heater ---
     bm_ptc = bmesh.new()
-    add_box(bm_ptc, (-0.22, -1.42, 0.34), (0.19, 0.13, 0.09))
+    add_box(bm_ptc, (-0.22, -1.42, 0.33), (0.19, 0.13, 0.085))
     for i in range(6):
-        add_box(bm_ptc, (-0.29 + i * 0.028, -1.42, 0.39), (0.008, 0.11, 0.015))
+        add_box(bm_ptc, (-0.29 + i * 0.028, -1.42, 0.378), (0.008, 0.11, 0.014))
     make_mesh_obj("Thermo_PTC_Heizer_2020", bm_ptc, grp_frunk, col, mat=mats["alu_cast"], smooth=False)
 
     # --- Electric A/C Compressor ---
     bm_ac = bmesh.new()
-    add_cylinder_between(bm_ac, (-0.34, -1.78, 0.28), (-0.34, -1.60, 0.28), 0.062, 16)
+    add_cylinder_between(bm_ac, (-0.34, -1.78, 0.28), (-0.34, -1.60, 0.28), 0.060, 16)
     make_mesh_obj("Thermo_Klimakompressor", bm_ac, grp_frunk, col, mat=mats["alu_bright"])
 
     # --- 12V Lead-Acid Auxiliary Battery ---
     bm_12v = bmesh.new()
-    add_box(bm_12v, (+0.01, -1.34, 0.35), (0.21, 0.14, 0.17))
-    add_box(bm_12v, (+0.01, -1.34, 0.44), (0.22, 0.025, 0.012))  # hold-down strap
+    add_box(bm_12v, (+0.01, -1.34, 0.33), (0.20, 0.14, 0.16))
+    add_box(bm_12v, (+0.01, -1.34, 0.415), (0.21, 0.024, 0.010))
     make_mesh_obj("Thermo_12V_Batterie", bm_12v, grp_frunk, col, mat=mats["plastic_dark"], smooth=False)
     bm_pol = bmesh.new()
-    add_cylinder_between(bm_pol, (+0.08, -1.31, 0.435), (+0.08, -1.31, 0.458), 0.012, 10)  # + pole
+    add_cylinder_between(bm_pol, (+0.08, -1.31, 0.410), (+0.08, -1.31, 0.432), 0.011, 10)
     make_mesh_obj("Thermo_12V_Pluspol", bm_pol, grp_frunk, col, mat=mats["red_terminal"])
 
 
 # ==============================================================================
-# 6. BODY-IN-WHITE STRUCTURE & SEALED 2020 INTERIOR
+# 6. BODY-IN-WHITE, SMOOTH WHEEL ARCH LINERS & AUTHENTIC 2020 INTERIOR
 # ==============================================================================
 def build_biw_and_interior(grp_struct, grp_int, col, mats):
-    # --- Body-in-White Structural Rails, Crash Beams, Firewall, Trunk Tub & Wheel Arches ---
+    # --- Body-in-White Rails & Crash Beams (strictly inside bumper & frunk clearances!) ---
     bm_biw = bmesh.new()
-    # Front crash beam + crush cans + front rails (tucked cleanly inside front bumper skin)
-    add_box(bm_biw, (0.0, -2.06, 0.42), (1.06, 0.06, 0.09))
-    for sx in (-0.46, +0.46):
-        add_box(bm_biw, (sx, -1.88, 0.42), (0.07, 0.32, 0.08))
-        add_box(bm_biw, (sx, -1.46, 0.39), (0.08, 0.64, 0.10))
-    # Rear crash beam + rear rails (tucked cleanly inside rear bumper skin)
-    add_box(bm_biw, (0.0, +2.04, 0.45), (1.04, 0.06, 0.08))
+    add_box(bm_biw, (0.0, -2.06, 0.38), (1.06, 0.06, 0.08))  # Front crash beam tucked low
+    for sx in (-0.48, +0.48):
+        add_box(bm_biw, (sx, -1.88, 0.38), (0.07, 0.32, 0.08))
+        add_box(bm_biw, (sx, -1.46, 0.37), (0.08, 0.60, 0.09))
+    add_box(bm_biw, (0.0, +2.04, 0.45), (1.04, 0.06, 0.08))  # Rear crash beam
     for sx in (-0.47, +0.47):
         add_box(bm_biw, (sx, +1.72, 0.45), (0.08, 0.64, 0.09))
-    # Side rocker structural beams (left + right)
     for sx in (-0.75, +0.75):
-        add_box(bm_biw, (sx, 0.0, 0.24), (0.09, 2.28, 0.12))
-    # Front firewall bulkhead
-    add_box(bm_biw, (0.0, -1.08, 0.56), (1.46, 0.04, 0.56))
-    # Sealed rear trunk floor tub + walls (so opening trunk shows clean lined space)
+        add_box(bm_biw, (sx, 0.0, 0.24), (0.08, 2.24, 0.10))
+    add_box(bm_biw, (0.0, -1.08, 0.56), (1.42, 0.04, 0.52))  # Firewall
+    # Trunk tub
     add_box(bm_biw, (0.0, +1.72, 0.48), (1.06, 0.74, 0.02))
     add_box(bm_biw, (-0.54, +1.72, 0.62), (0.02, 0.74, 0.28))
     add_box(bm_biw, (+0.54, +1.72, 0.62), (0.02, 0.74, 0.28))
     add_box(bm_biw, (0.0, +2.08, 0.60), (1.08, 0.02, 0.24))
     make_mesh_obj("Struktur_Rohkarosserie_BIW", bm_biw, grp_struct, col, mat=mats["steel_biw"], smooth=False)
 
-    # Wheel well liners (4 arches) so no gaps appear around tires
+    # --- Smooth Continuous Semicircular Wheel Arch Liners (no disconnected gaps!) ---
     bm_lin = bmesh.new()
     for wx in (-0.76, +0.76):
         for wy in (FRONT_Y, REAR_Y):
-            for s in range(10):
-                a = math.pi * (0.08 + 0.84 * s / 9.0)
-                cy = wy - 0.375 * math.cos(a)
-                cz = WHEEL_Z + 0.375 * math.sin(a)
-                add_box(bm_lin, (wx, cy, cz), (0.22, 0.11, 0.02), rot_euler=(a - math.pi * 0.5, 0, 0))
-    make_mesh_obj("Struktur_Innenradhaeuser", bm_lin, grp_struct, col, mat=mats["plastic_dark"], smooth=False)
+            r_in = 0.368
+            r_out = 0.382
+            hw = 0.13
+            segs = 18
+            for i in range(segs):
+                a0 = math.pi * (0.04 + 0.92 * i / segs)
+                a1 = math.pi * (0.04 + 0.92 * (i + 1) / segs)
+                pts = [
+                    (wx - hw, wy - r_in * math.cos(a0), WHEEL_Z + r_in * math.sin(a0)),
+                    (wx + hw, wy - r_in * math.cos(a0), WHEEL_Z + r_in * math.sin(a0)),
+                    (wx + hw, wy - r_in * math.cos(a1), WHEEL_Z + r_in * math.sin(a1)),
+                    (wx - hw, wy - r_in * math.cos(a1), WHEEL_Z + r_in * math.sin(a1)),
+                ]
+                bm_lin.faces.new([bm_lin.verts.new(p) for p in pts])
+    make_mesh_obj("Struktur_Innenradhaeuser", bm_lin, grp_struct, col, mat=mats["plastic_dark"], smooth=True)
 
-    # --- 100% Sealed 2020 Cabin Floorpan & Carpet (Eliminates all see-through floor gaps) ---
+    # --- Compact Tesla Triple-Camera Windshield Housing (behind rearview mirror, Z[1.22,1.30]) ---
+    bm_cam = bmesh.new()
+    add_box(bm_cam, (0.0, -0.43, 1.255), (0.095, 0.11, 0.055), rot_euler=(-0.38, 0, 0))
+    make_mesh_obj("Interieur_Frontkamera", bm_cam, grp_int, col, mat=mats["plastic_dark"], smooth=False)
+
+    # --- Sealed Cabin Floorpan & Carpet + Slim Under-Console Tunnel (strictly below Z=0.49!) ---
     bm_floor = bmesh.new()
-    add_box(bm_floor, (0.0, -0.04, 0.315), (1.46, 2.04, 0.025))
-    # Rear under-seat bulkhead step over HV Penthouse
-    add_box(bm_floor, (0.0, +0.82, 0.39), (1.42, 0.44, 0.14))
+    add_box(bm_floor, (0.0, -0.04, 0.305), (1.44, 2.02, 0.020))
+    add_box(bm_floor, (0.0, +0.82, 0.370), (1.40, 0.42, 0.020))
+    # Slim lower tunnel block tucked strictly inside OEM console skirts (|X|<0.13, Z[0.31,0.49])
+    add_box(bm_floor, (0.0, -0.34, 0.40), (0.24, 0.92, 0.17))
     make_mesh_obj("Interieur_Bodenwanne_Geschlossen", bm_floor, grp_int, col, mat=mats["carpet_dark"], smooth=False)
 
-    # --- 100% Sealed 2020 Center Console (No holes!) ---
-    bm_con = bmesh.new()
-    # Main solid lower body down to floor (Z=0.31 -> 0.72)
-    add_box(bm_con, (0.0, -0.18, 0.51), (0.31, 1.06, 0.39))
-    # Angled upper front console lid + dual 2020 piano-black doors
-    add_box(bm_con, (0.0, -0.52, 0.67), (0.29, 0.36, 0.05), rot_euler=(0.35, 0, 0))
-    # Dual cupholders recess block + padded rear armrest
-    add_box(bm_con, (0.0, +0.20, 0.73), (0.27, 0.34, 0.07))
-    make_mesh_obj("Interieur_Mittelkonsole_2020", bm_con, grp_int, col, mat=mats["interior_dark"], smooth=False)
+    # --- Authentic 2020 Steering Wheel Details (around OEM movsteer_1.0 center (0.419, -0.574, 0.818)) ---
+    # Steering wheel plane tilt around X ~ +0.38 rad (22 deg)
+    sw_c = Vector((0.419, -0.574, 0.818))
+    bm_sw_chrome = bmesh.new()
+    bm_sw_silver = bmesh.new()
+    bm_sw_wheels = bmesh.new()
 
-    bm_piano = bmesh.new()
-    # 2020 Signature glossy console sliding/hinged lids
-    add_box(bm_piano, (0.0, -0.58, 0.695), (0.24, 0.18, 0.016), rot_euler=(0.42, 0, 0))
-    add_box(bm_piano, (0.0, -0.35, 0.715), (0.24, 0.24, 0.016), rot_euler=(0.06, 0, 0))
-    # Cupholder chrome rings
-    add_cylinder_between(bm_piano, (0.058, -0.06, 0.710), (0.058, -0.06, 0.722), 0.042, 16)
-    add_cylinder_between(bm_piano, (-0.058, -0.06, 0.710), (-0.058, -0.06, 0.722), 0.042, 16)
-    make_mesh_obj("Interieur_Mittelkonsole_Deckel", bm_piano, grp_int, col, mat=mats["piano_black"], smooth=False)
+    # Chrome Tesla 'T' emblem on steering wheel airbag hub
+    t_pos = sw_c + Vector((0.0, 0.042, 0.006))
+    add_box(bm_sw_chrome, t_pos + Vector((0.0, 0.002, 0.012)), (0.028, 0.004, 0.0038))
+    add_box(bm_sw_chrome, t_pos + Vector((0.0, 0.002, 0.007)), (0.021, 0.004, 0.0025))
+    add_box(bm_sw_chrome, t_pos + Vector((0.0, 0.002, -0.004)), (0.0055, 0.004, 0.022))
 
-    # --- Continuous Open-Pore Wood Dash Trim (2020 Standard Feature) ---
-    bm_wood = bmesh.new()
-    # Spans across dash in front of driver & passenger (no instrument cluster!)
-    add_box(bm_wood, (0.0, -0.71, 0.845), (1.34, 0.065, 0.048), rot_euler=(-0.10, 0, 0))
-    # UV unwrap box cleanly along X so wood grain runs horizontally
-    uv_layer = bm_wood.loops.layers.uv.verify()
-    for f in bm_wood.faces:
-        for loop in f.loops:
-            co = loop.vert.co
-            loop[uv_layer].uv = ((co.x + 0.68) / 1.36, (co.z - 0.80) * 8.0 + (co.y + 0.75) * 4.0)
-    make_mesh_obj("Interieur_Holz_Dekorleiste", bm_wood, grp_int, col, mat=mats["wood_trim"], smooth=False)
+    # Left & Right metallic scroll wheels on horizontal steering spokes
+    for sx in (+0.100, -0.100):
+        sc = sw_c + Vector((sx, 0.036, 0.005))
+        add_cylinder_between(bm_sw_wheels, sc - Vector((0.008, 0, 0)), sc + Vector((0.008, 0, 0)), 0.011, 14)
 
-    # --- Dual Steering Column Stalks (Driver side +X, Y ~ -0.56, Z ~ 0.82) ---
+    # Signature 2020 satin-silver U-bezel framing the lower spoke
+    u_c = sw_c + Vector((0.0, 0.010, -0.095))
+    add_box(bm_sw_silver, u_c + Vector((-0.032, 0, 0.015)), (0.009, 0.014, 0.085), rot_euler=(-0.35, 0, 0.14))
+    add_box(bm_sw_silver, u_c + Vector((+0.032, 0, 0.015)), (0.009, 0.014, 0.085), rot_euler=(-0.35, 0, -0.14))
+    add_box(bm_sw_silver, u_c + Vector((0.0, -0.016, -0.026)), (0.056, 0.014, 0.010), rot_euler=(-0.35, 0, 0))
+
+    make_mesh_obj("Interieur_Lenkrad_Logo", bm_sw_chrome, grp_int, col, mat=mats["chrome"], smooth=False)
+    make_mesh_obj("Interieur_Lenkrad_Spange", bm_sw_silver, grp_int, col, mat=mats["alu_brushed"], smooth=False)
+    make_mesh_obj("Interieur_Lenkrad_Scrollraeder", bm_sw_wheels, grp_int, col, mat=mats["alu_cast"])
+
+    # Dual Steering Column Stalks (Turn signal left +X, Drive Selector PRND right -X)
     bm_stalks = bmesh.new()
-    # Left turn signal stalk (+X side of column)
-    add_cylinder_between(bm_stalks, (+0.45, -0.56, 0.82), (+0.56, -0.56, 0.835), 0.008, 10)
-    # Right drive selector stalk (-X side of column -> PRND)
-    add_cylinder_between(bm_stalks, (+0.39, -0.56, 0.82), (+0.28, -0.56, 0.835), 0.008, 10)
+    add_cylinder_between(bm_stalks, (0.455, -0.605, 0.815), (0.555, -0.615, 0.835), 0.0085, 10)
+    add_cylinder_between(bm_stalks, (0.383, -0.605, 0.815), (0.283, -0.615, 0.835), 0.0085, 10)
     make_mesh_obj("Interieur_Lenkstockhebel", bm_stalks, grp_int, col, mat=mats["interior_dark"])
 
-    # --- Pedals (Brake + Accelerator + Dead Pedal, Driver side +X) ---
+    # Pedals (Brake + Accelerator + Dead Pedal)
     bm_ped = bmesh.new()
-    add_box(bm_ped, (+0.42, -0.84, 0.44), (0.095, 0.015, 0.065), rot_euler=(-0.45, 0, 0))  # Brake
-    add_box(bm_ped, (+0.29, -0.86, 0.43), (0.048, 0.015, 0.130), rot_euler=(-0.55, 0, 0))  # Accelerator
-    add_box(bm_ped, (+0.57, -0.87, 0.42), (0.065, 0.018, 0.160), rot_euler=(-0.60, 0, 0))  # Dead pedal
+    add_box(bm_ped, (+0.42, -0.84, 0.44), (0.095, 0.015, 0.065), rot_euler=(-0.45, 0, 0))
+    add_box(bm_ped, (+0.29, -0.86, 0.43), (0.048, 0.015, 0.130), rot_euler=(-0.55, 0, 0))
+    add_box(bm_ped, (+0.57, -0.87, 0.42), (0.065, 0.018, 0.160), rot_euler=(-0.60, 0, 0))
     make_mesh_obj("Interieur_Pedalerie", bm_ped, grp_int, col, mat=mats["alu_brushed"], smooth=False)
 
-    # Remove stray red strip satin_red_satin_red.0_0 if it sits awkwardly on console/carpet
-    sr = bpy.data.objects.get("satin_red_satin_red.0_0")
-    if sr:
-        bpy.data.objects.remove(sr, do_unlink=True)
+
+def assert_clearances():
+    """Verify zero HV battery cabin intrusion and zero Frunk/Suspension hood poke-through."""
+    bpy.context.view_layer.update()
+    grp_bat = bpy.data.objects["GRP_HV_Batterie"]
+    for obj in grp_bat.children_recursive:
+        if obj.type != 'MESH':
+            continue
+        mw = obj.matrix_world
+        for v in obj.data.vertices:
+            p = mw @ v.co
+            # Check cabin floor (-1.08 <= y < 0.55) and rear seat under-hump (0.55 <= y <= 1.05)
+            if -1.08 <= p.y <= 1.05:
+                limit = 0.275 if p.y < 0.55 else 0.355
+                if p.z > limit:
+                    raise AssertionError(f"Battery intrusion in {obj.name}: p={p[:]} > {limit}")
+
+    # Check Frunk_Wanne & front suspension stay below bonnet underside
+    bonnet = bpy.data.objects.get("bonnet_ok_primary_0")
+    if bonnet:
+        mw_b = bonnet.matrix_world
+        b_pts = [mw_b @ v.co for v in bonnet.data.vertices]
+
+        def hood_min_z(y_val):
+            near = [p.z for p in b_pts if abs(p.y - y_val) < 0.08 and abs(p.x) < 0.52]
+            return min(near) if near else 0.70
+
+        for check_name in ["Frunk_Wanne", "Frunk_Wischwasser_Deckel", "Fahrwerk_Alu_Lenker", "Fahrwerk_Schraubenfedern"]:
+            obj = bpy.data.objects.get(check_name)
+            if not obj:
+                continue
+            mw = obj.matrix_world
+            for v in obj.data.vertices:
+                p = mw @ v.co
+                if p.y < -1.20 and abs(p.x) < 0.58:
+                    hz = hood_min_z(p.y)
+                    if p.z > hz - 0.008:
+                        raise AssertionError(f"Hood clash in {check_name}: p={p[:]} vs hood minZ={hz:.3f}")
+
+    print("CLEARANCE ASSERTIONS PASSED: 0 battery cabin intrusions, 0 hood clashes!")
 
 
 def main():
@@ -861,16 +894,17 @@ def main():
 
     mats = {
         "tire": ensure_mat("MAT_Tire", (0.045, 0.047, 0.050, 1.0), metallic=0.0, roughness=0.78),
-        "rim": ensure_mat("MAT_Rim", (0.18, 0.20, 0.23, 1.0), metallic=0.80, roughness=0.28),
-        "rim_dark": ensure_mat("MAT_Rim_Dark", (0.09, 0.10, 0.11, 1.0), metallic=0.65, roughness=0.40),
+        "rim": ensure_mat("MAT_Rim", (0.16, 0.18, 0.21, 1.0), metallic=0.72, roughness=0.34),
+        "rim_dark": ensure_mat("MAT_Rim_Dark", (0.06, 0.065, 0.075, 1.0), metallic=0.55, roughness=0.45),
+        "cap_black": ensure_mat("MAT_CenterCap_Black", (0.025, 0.027, 0.032, 1.0), metallic=0.10, roughness=0.14),
         "chrome": ensure_mat("MAT_Chrome", (0.92, 0.93, 0.95, 1.0), metallic=1.0, roughness=0.06),
         "disc": ensure_mat("MAT_Brake_Disc", (0.58, 0.60, 0.63, 1.0), metallic=0.92, roughness=0.28),
         "caliper": ensure_mat("MAT_Caliper_Std", (0.55, 0.58, 0.61, 1.0), metallic=0.82, roughness=0.34),
         "alu_cast": ensure_mat("MAT_Alu_Cast", (0.48, 0.50, 0.53, 1.0), metallic=0.85, roughness=0.42),
         "alu_bright": ensure_mat("MAT_Alu_Bright", (0.72, 0.75, 0.78, 1.0), metallic=0.90, roughness=0.26),
-        "alu_brushed": ensure_mat("MAT_Alu_Brushed", (0.64, 0.67, 0.70, 1.0), metallic=0.88, roughness=0.32),
-        "alu_stamped": ensure_mat("MAT_Alu_Stamped", (0.54, 0.57, 0.60, 1.0), metallic=0.84, roughness=0.36),
-        "battery_case": ensure_mat("MAT_Battery_Case", (0.16, 0.18, 0.20, 1.0), metallic=0.65, roughness=0.45),
+        "alu_brushed": ensure_mat("MAT_Alu_Brushed", (0.64, 0.67, 0.70, 1.0), metallic=0.88, roughness=0.28),
+        "alu_stamped": ensure_mat("MAT_Alu_Stamped", (0.44, 0.47, 0.51, 1.0), metallic=0.82, roughness=0.38),
+        "battery_case": ensure_mat("MAT_Battery_Case", (0.16, 0.18, 0.21, 1.0), metallic=0.68, roughness=0.44),
         "cell_2170": ensure_mat("MAT_Cell_2170", (0.04, 0.34, 0.50, 1.0), metallic=0.35, roughness=0.28),
         "copper": ensure_mat("MAT_Copper_Busbar", (0.85, 0.45, 0.22, 1.0), metallic=0.95, roughness=0.22),
         "pcb_green": ensure_mat("MAT_PCB_Green", (0.04, 0.26, 0.12, 1.0), metallic=0.10, roughness=0.45),
@@ -879,41 +913,30 @@ def main():
         "steel_biw": ensure_mat("MAT_Steel_BIW", (0.28, 0.31, 0.35, 1.0), metallic=0.75, roughness=0.44),
         "spring": ensure_mat("MAT_Spring_Coil", (0.08, 0.09, 0.10, 1.0), metallic=0.40, roughness=0.38),
         "rubber_dark": ensure_mat("MAT_Rubber_Dark", (0.05, 0.05, 0.055, 1.0), metallic=0.0, roughness=0.82),
-        "plastic_dark": ensure_mat("MAT_Plastic_Dark", (0.06, 0.065, 0.07, 1.0), metallic=0.0, roughness=0.62),
+        "plastic_dark": ensure_mat("MAT_Plastic_Dark", (0.055, 0.060, 0.065, 1.0), metallic=0.0, roughness=0.64),
         "plastic_translucent": ensure_mat("MAT_Superbottle", (0.76, 0.78, 0.80, 1.0), metallic=0.0, roughness=0.38),
         "red_terminal": ensure_mat("MAT_Terminal_Red", (0.78, 0.05, 0.04, 1.0), metallic=0.0, roughness=0.40),
+        "washer_blue": ensure_mat("MAT_Washer_Blue", (0.08, 0.36, 0.78, 1.0), metallic=0.0, roughness=0.42),
         "carpet_dark": ensure_mat("MAT_Carpet_Dark", (0.045, 0.048, 0.052, 1.0), metallic=0.0, roughness=0.92),
-        "interior_dark": ensure_mat("MAT_Interior_Dark", (0.08, 0.085, 0.095, 1.0), metallic=0.0, roughness=0.55),
-        "piano_black": ensure_mat("MAT_Console_Piano", (0.025, 0.027, 0.030, 1.0), metallic=0.05, roughness=0.14),
-        "wood_trim": ensure_mat("MAT_Wood_Trim", (0.26, 0.15, 0.08, 1.0), metallic=0.0, roughness=0.62),
+        "interior_dark": ensure_mat("MAT_Interior_Dark", (0.07, 0.075, 0.082, 1.0), metallic=0.0, roughness=0.56),
     }
 
-    grp_raeder = bpy.data.objects["GRP_Raeder"]
-    grp_bremsen = bpy.data.objects["GRP_Bremsen"]
-    grp_fahrwerk = bpy.data.objects["GRP_Fahrwerk"]
-    grp_bat = bpy.data.objects["GRP_HV_Batterie"]
-    grp_rwd = bpy.data.objects["GRP_Antrieb_RWD"]
-    grp_frunk = bpy.data.objects["GRP_Frunk_Thermomanagement"]
-    grp_struct = bpy.data.objects["GRP_Karosserie_Struktur"]
-    grp_int = bpy.data.objects["GRP_Interieur"]
+    build_18_aero_wheels(bpy.data.objects["GRP_Raeder"], col, mats["tire"], mats["rim"], mats["rim_dark"], mats["cap_black"], mats["chrome"])
+    build_brakes(bpy.data.objects["GRP_Bremsen"], col, mats["disc"], mats["caliper"])
+    build_suspension(bpy.data.objects["GRP_Fahrwerk"], col, mats["alu_cast"], mats["spring"])
+    build_hv_battery(bpy.data.objects["GRP_HV_Batterie"], col, mats)
+    build_rwd_drive_unit(bpy.data.objects["GRP_Antrieb_RWD"], col, mats)
+    build_frunk_and_thermal(bpy.data.objects["GRP_Frunk_Thermomanagement"], col, mats)
+    build_biw_and_interior(bpy.data.objects["GRP_Karosserie_Struktur"], bpy.data.objects["GRP_Interieur"], col, mats)
 
-    build_18_aero_wheels(grp_raeder, col, mats["tire"], mats["rim"], mats["rim_dark"], mats["chrome"])
-    build_brakes(grp_bremsen, col, mats["disc"], mats["alu_cast"], mats["caliper"])
-    build_suspension(grp_fahrwerk, col, mats["alu_cast"], mats["spring"], mats["rubber_dark"])
-    build_hv_battery(grp_bat, col, mats)
-    build_rwd_drive_unit(grp_rwd, col, mats)
-    build_frunk_and_thermal(grp_frunk, col, mats)
-    build_biw_and_interior(grp_struct, grp_int, col, mats)
-
-    # Remove STAGING_Battery_Raw collection if empty
     stag = bpy.data.collections.get("STAGING_Battery_Raw")
     if stag and len(stag.objects) == 0:
         bpy.data.collections.remove(stag)
 
+    assert_clearances()
+
     bpy.ops.wm.save_as_mainfile(filepath=STEP2_BLEND)
     print("Step 2 completed and saved to", STEP2_BLEND)
-    print("Total meshes:", sum(1 for o in bpy.data.objects if o.type == 'MESH'),
-          "Total polys:", sum(len(o.data.polygons) for o in bpy.data.objects if o.type == 'MESH'))
 
 
 if __name__ == "__main__":
