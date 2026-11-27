@@ -925,32 +925,31 @@ def build_biw_and_interior(grp_struct, grp_int, grp_glasdach, col, mats):
     add_box(bm_biw, (0.0, -1.08, 0.54), (1.42, 0.04, 0.50))
     make_mesh_obj("Struktur_Rohkarosserie_BIW", bm_biw, grp_struct, col, mat=mats["steel_biw"], smooth=False)
 
-    # --- 100% Sealed Carpeted Sedan Trunk Tub (Reference Image 11: smooth contoured felt cavity, zero hinge-corner gaps!) ---
+    # --- 100% Sealed Carpeted Sedan Trunk Tub (strictly inside body_primary_0 C-pillar & quarter-panel hull!) ---
     bm_trunk = bmesh.new()
-    # (y, x_inner_wall, x_upper_lip, x_outer_flange, z_floor, z_shoulder, z_lip, _unused)
-    # Note z_lip raised to match body_primary_0 opening Z=1.22@1.52 -> 1.11@1.64 -> 1.07@1.76 -> 1.02@1.90!
+    # (y, x_inner_wall, x_upper_lip, x_outer_flange, z_floor, z_shoulder, z_lip, z_flange)
     trunk_stations = [
-        (1.18, 0.66, 0.56, 0.76, 0.585, 0.88, 1.04, 1.04),  # 0: rear seatback base
-        (1.36, 0.60, 0.55, 0.76, 0.585, 0.85, 1.24, 1.24),  # 1: upper parcel shelf & C-pillar seal
-        (1.52, 0.54, 0.55, 0.76, 0.585, 0.82, 1.22, 1.22),  # 2: trunk hinge front edge (full seal up to Z=1.22!)
-        (1.64, 0.55, 0.62, 0.76, 0.585, 0.81, 1.11, 1.11),  # 3: transition behind arch
-        (1.76, 0.61, 0.63, 0.76, 0.585, 0.79, 1.07, 1.07),  # 4: mid pocket
-        (1.90, 0.65, 0.64, 0.76, 0.585, 0.76, 1.02, 1.02),  # 5: rear pocket
-        (2.01, 0.62, 0.68, 0.75, 0.585, 0.72, 0.96, 0.96),  # 6: tapering to rear rim
-        (2.10, 0.56, 0.58, 0.64, 0.585, 0.66, 0.73, 0.73),  # 7: rear trunk sill lip
+        (1.18, 0.65, 0.56, 0.69, 0.585, 0.86, 0.98, 0.92),  # 0: rear seatback base
+        (1.36, 0.59, 0.56, 0.69, 0.585, 0.84, 1.00, 0.92),  # 1: under rear parcel shelf
+        (1.52, 0.55, 0.57, 0.68, 0.585, 0.82, 1.02, 0.92),  # 2: parcel shelf rear edge
+        (1.64, 0.56, 0.60, 0.68, 0.585, 0.81, 1.03, 0.92),  # 3: open trunk front rim
+        (1.76, 0.60, 0.61, 0.67, 0.585, 0.79, 1.01, 0.90),  # 4: mid trunk rim
+        (1.90, 0.63, 0.62, 0.70, 0.585, 0.76, 0.96, 0.86),  # 5: rear pocket beside taillight
+        (2.01, 0.61, 0.65, 0.71, 0.585, 0.72, 0.90, 0.81),  # 6: above taillights
+        (2.10, 0.55, 0.56, 0.62, 0.585, 0.66, 0.72, 0.65),  # 7: rear trunk sill lip
     ]
 
     st_rings = []
-    for y, xw, xlip, xfl, zf, zs, zlip, _ in trunk_stations:
+    for y, xw, xlip, xfl, zf, zs, zlip, zfl in trunk_stations:
         pts = [
-            (+xfl, y, zlip - 0.02),
+            (+xfl, y, zfl),
             (+xlip, y, zlip),
             (+xw, y, zs),
             (+xw, y, zf),
             (-xw, y, zf),
             (-xw, y, zs),
             (-xlip, y, zlip),
-            (-xfl, y, zlip - 0.02),
+            (-xfl, y, zfl),
         ]
         st_rings.append([bm_trunk.verts.new(p) for p in pts])
 
@@ -959,23 +958,19 @@ def build_biw_and_interior(grp_struct, grp_int, grp_glasdach, col, mats):
         for k in range(7):
             bm_trunk.faces.new((a[k], b[k], b[k + 1], a[k + 1]))
 
-    # Close reclined rear seatback bulkhead at front (Y = 1.18 -> 1.12 at top)
-    sb_top_l = bm_trunk.verts.new((+0.56, 1.12, 1.04))
-    sb_top_r = bm_trunk.verts.new((-0.56, 1.12, 1.04))
+    # Close reclined rear seatback bulkhead at front (Y = 1.18 -> 1.12 at top Z=0.98)
+    sb_top_l = bm_trunk.verts.new((+0.56, 1.12, 0.98))
+    sb_top_r = bm_trunk.verts.new((-0.56, 1.12, 0.98))
     bm_trunk.faces.new((st_rings[0][3], st_rings[0][4], st_rings[0][5], sb_top_r, sb_top_l, st_rings[0][2]))
-    # Close forward upper parcel-shelf ceiling & front bulkhead corners cleanly (stations 0..2)
+    # Close forward upper parcel-shelf ceiling across stations 0..3 cleanly (Y=1.12..1.64)
     bm_trunk.faces.new((st_rings[0][1], sb_top_l, sb_top_r, st_rings[0][6]))
-    for idx_a, idx_b in [(0, 1), (1, 2)]:
+    for idx_a, idx_b in [(0, 1), (1, 2), (2, 3)]:
         a, b = st_rings[idx_a], st_rings[idx_b]
         bm_trunk.faces.new((a[1], b[1], b[6], a[6]))
-    # Vertical baffle drop closing the parcel-shelf front rim at Y=1.52..1.58 down to ceiling Z=1.06
-    # PLUS sealed upper corner pockets under the open trunk hinges so ZERO sky shows!
-    for xsign in (+1.0, -1.0):
-        add_box(bm_trunk, (xsign * 0.65, 1.54, 1.06), (0.22, 0.24, 0.30))
 
     # Close rear trunk sill vertical drop wall down behind rear bumper (station 7)
-    sill_bot_l = bm_trunk.verts.new((+0.58, 2.10, 0.44))
-    sill_bot_r = bm_trunk.verts.new((-0.58, 2.10, 0.44))
+    sill_bot_l = bm_trunk.verts.new((+0.56, 2.10, 0.44))
+    sill_bot_r = bm_trunk.verts.new((-0.56, 2.10, 0.44))
     bm_trunk.faces.new((st_rings[-1][3], sill_bot_l, sill_bot_r, st_rings[-1][4]))
     bm_trunk.faces.new((st_rings[-1][2], st_rings[-1][1], st_rings[-1][0], sill_bot_l))
     bm_trunk.faces.new((st_rings[-1][5], sill_bot_r, st_rings[-1][7], st_rings[-1][6]))
@@ -983,23 +978,23 @@ def build_biw_and_interior(grp_struct, grp_int, grp_glasdach, col, mats):
     # Low flush left-side cubby divider matching Image 11 (tucked cleanly into pocket)
     add_box(bm_trunk, (+0.535, 1.88, 0.635), (0.014, 0.30, 0.10))
     # Subtle 60/40 rear seatback vertical seam + sub-trunk floor panel seam
-    add_box(bm_trunk, (+0.12, 1.15, 0.81), (0.008, 0.010, 0.42), rot_euler=(-0.14, 0, 0))
+    add_box(bm_trunk, (+0.12, 1.15, 0.78), (0.008, 0.010, 0.38), rot_euler=(-0.14, 0, 0))
     add_box(bm_trunk, (0.0, 1.84, 0.586), (0.84, 0.42, 0.004))
     make_mesh_obj("Struktur_Kofferraumwanne", bm_trunk, grp_struct, col, mat=mats["trunk_carpet"], smooth=False)
 
-    # Dark trunk sill scuff plate + rubber trunk weatherstrip seal along opening rim
+    # Dark trunk sill scuff plate + rubber trunk weatherstrip seal along opening rim (stations 3..7)
     bm_sill = bmesh.new()
     add_box(bm_sill, (0.0, 2.095, 0.592), (1.06, 0.042, 0.012))
     add_box(bm_sill, (0.0, 2.100, 0.594), (0.075, 0.052, 0.016))
-    for i in range(2, len(trunk_stations) - 1):
+    for i in range(3, len(trunk_stations) - 1):
         y0, _xw0, xl0, _xf0, _zf0, _zs0, zl0, _ = trunk_stations[i]
         y1, _xw1, xl1, _xf1, _zf1, _zs1, zl1, _ = trunk_stations[i + 1]
         add_cylinder_between(bm_sill, (+xl0, y0, zl0), (+xl1, y1, zl1), 0.011, 8)
         add_cylinder_between(bm_sill, (-xl0, y0, zl0), (-xl1, y1, zl1), 0.011, 8)
-    add_cylinder_between(bm_sill, (+0.58, 2.10, 0.73), (+0.45, 2.12, 0.60), 0.011, 8)
-    add_cylinder_between(bm_sill, (-0.58, 2.10, 0.73), (-0.45, 2.12, 0.60), 0.011, 8)
+    add_cylinder_between(bm_sill, (+0.56, 2.10, 0.72), (+0.45, 2.12, 0.60), 0.011, 8)
+    add_cylinder_between(bm_sill, (-0.56, 2.10, 0.72), (-0.45, 2.12, 0.60), 0.011, 8)
     add_cylinder_between(bm_sill, (+0.45, 2.12, 0.60), (-0.45, 2.12, 0.60), 0.011, 8)
-    add_cylinder_between(bm_sill, (+0.55, 1.52, 1.22), (-0.55, 1.52, 1.22), 0.011, 8)
+    add_cylinder_between(bm_sill, (+0.60, 1.64, 1.03), (-0.60, 1.64, 1.03), 0.011, 8)
     make_mesh_obj("Struktur_Kofferraum_Dichtung", bm_sill, grp_struct, col, mat=mats["plastic_dark"])
 
     # --- Recessed European CCS2 / Type-2 Charge Port Cavity + Animated Curved Hinge Arm (Reference Images 3 & 4) ---
@@ -1155,14 +1150,36 @@ def assert_clearances():
                 if p.z > 0.605:
                     raise AssertionError(f"Frunk_Wanne too high under front bumper/lights at {p[:]}")
 
-    # Verify Struktur_Kofferraumwanne stays inside outer rear quarter panels & bumper
-    trunk = bpy.data.objects.get("Struktur_Kofferraumwanne")
-    if trunk:
-        mw_t = trunk.matrix_world
-        for v in trunk.data.vertices:
+    # Verify Struktur_Kofferraumwanne & Struktur_Kofferraum_Dichtung stay strictly inside outer body_primary_0 hull!
+    body = bpy.data.objects.get("body_primary_0")
+    body_pts = [body.matrix_world @ v.co for v in body.data.vertices] if body else []
+    for chk_name in ["Struktur_Kofferraumwanne", "Struktur_Kofferraum_Dichtung"]:
+        chk_obj = bpy.data.objects.get(chk_name)
+        if not chk_obj:
+            continue
+        mw_t = chk_obj.matrix_world
+        for v in chk_obj.data.vertices:
             p = mw_t @ v.co
             if abs(p.x) > 0.80 or p.y > 2.16:
-                raise AssertionError(f"Struktur_Kofferraumwanne pokes outside rear bounds at {p[:]}")
+                raise AssertionError(f"{chk_name} pokes outside rear bounds at {p[:]}")
+            if p.z > 0.72 and 1.18 <= p.y <= 2.08 and abs(p.x) > 0.35 and body_pts:
+                same_side = 1.0 if p.x >= 0 else -1.0
+                near_yz = [
+                    bp for bp in body_pts
+                    if bp.x * same_side > 0.30 and abs(bp.y - p.y) < 0.08 and abs(bp.z - p.z) < 0.06
+                ]
+                if near_yz:
+                    max_bx = max(abs(bp.x) for bp in near_yz)
+                    if abs(p.x) > max_bx - 0.010:
+                        raise AssertionError(f"{chk_name} pokes outside quarter panel X={p.x:.3f} vs body {max_bx:.3f} at {p[:]}")
+                near_xy = [
+                    bp for bp in body_pts
+                    if bp.x * same_side > 0.30 and abs(bp.y - p.y) < 0.09 and abs(abs(bp.x) - abs(p.x)) < 0.08
+                ]
+                if near_xy:
+                    max_bz = max(bp.z for bp in near_xy)
+                    if p.z > max_bz - 0.010:
+                        raise AssertionError(f"{chk_name} pokes above C-pillar/quarter Z={p.z:.3f} vs body {max_bz:.3f} at {p[:]}")
 
     print("CLEARANCE ASSERTIONS PASSED: 0 battery/hood/frunk/trunk clashes!")
 
