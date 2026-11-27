@@ -2,8 +2,10 @@
 01_normalize_and_split.py
 Loads raw Sketchfab import, normalizes orientation/scale/grounding,
 removes wrapper empties while preserving world transforms,
-cleans windshield camera wedge & frunk conflicts, splits OEM wood dash trim
-and OEM center console from Leather_white, creates flush taillight charge port,
+preserves OEM windshield camera shroud up to Y >= -0.58 (removing only stretched tail),
+cleans front Frunk & rear Trunk conflicting JUST_BLACK faces,
+splits OEM triangular taillight Charge Port Flap (opening upward from top edge!),
+splits OEM curved wood dash strip & OEM center console lid,
 and builds the 12 standardized GRP_* hierarchy with clean hinge pivots.
 
 Blender Z-up convention after normalization:
@@ -90,7 +92,7 @@ def delete_faces_by_predicate(obj, pred, check_any_vert=False):
     return len(to_del)
 
 
-def extract_faces_to_new_object(src_obj, new_name, pred, parent, col, make_x_uvs=False):
+def extract_faces_to_new_object(src_obj, new_name, pred, parent, col, make_x_uvs=False, copy_mats=False):
     """Splits matching faces out of src_obj into a new mesh object with identical world coords."""
     if not src_obj or src_obj.type != 'MESH':
         return None
@@ -99,6 +101,7 @@ def extract_faces_to_new_object(src_obj, new_name, pred, parent, col, make_x_uvs
     bm_src.from_mesh(src_obj.data)
     bm_dst = bmesh.new()
 
+    uv_src = bm_src.loops.layers.uv.active
     uv_dst = bm_dst.loops.layers.uv.verify()
     vert_map = {}
     faces_to_del = []
@@ -116,10 +119,14 @@ def extract_faces_to_new_object(src_obj, new_name, pred, parent, col, make_x_uvs
         try:
             nf = bm_dst.faces.new(new_verts)
             nf.smooth = f.smooth
+            nf.material_index = f.material_index if copy_mats else 0
             if make_x_uvs:
                 for loop in nf.loops:
                     co = loop.vert.co
                     loop[uv_dst].uv = ((co.x + 0.76) / 1.52, (co.z - 0.79) * 14.0 + (co.y + 0.85) * 4.0)
+            elif uv_src is not None:
+                for l_src, l_dst in zip(f.loops, nf.loops):
+                    l_dst[uv_dst].uv = l_src[uv_src].uv.copy()
         except ValueError:
             pass
 
@@ -135,6 +142,9 @@ def extract_faces_to_new_object(src_obj, new_name, pred, parent, col, make_x_uvs
     bm_dst.free()
 
     new_obj = bpy.data.objects.new(new_name, mesh)
+    if copy_mats:
+        for m in src_obj.data.materials:
+            new_obj.data.materials.append(m)
     link_exclusively(new_obj, col)
     new_obj.parent = parent
     return new_obj
@@ -240,8 +250,8 @@ def main():
     # --- Hinged sub-groups ---
     klappe_frunk = make_empty("Klappe_Frunk", groups["GRP_Karosserie_Front"], (0.0, -1.185, 0.865), main_col)
     klappe_kofferraum = make_empty("Klappe_Kofferraum", groups["GRP_Karosserie_Heck"], (0.0, 1.495, 1.185), main_col)
-    # Flush Charge Port Flap integrated cleanly on left rear taillight outer side (+X = driver side)
-    klappe_ladeport = make_empty("Klappe_Ladeport", groups["GRP_Karosserie_Heck"], (0.802, 1.930, 0.806), main_col)
+    # Charge Port Flap hinge pivot at the TOP edge of the left rear triangular taillight wing!
+    klappe_ladeport = make_empty("Klappe_Ladeport", groups["GRP_Karosserie_Heck"], (0.785, 1.880, 0.928), main_col)
 
     tuer_vl = make_empty("Tuer_VL", groups["GRP_Karosserie_Tueren"], (0.855, -1.035, 0.58), main_col)
     tuer_vr = make_empty("Tuer_VR", groups["GRP_Karosserie_Tueren"], (-0.855, -1.035, 0.58), main_col)
@@ -360,31 +370,36 @@ def main():
         else:
             reparent_keep_world(obj, groups["GRP_Karosserie_Struktur"], main_col)
 
-    # 1. Trim central floor undertray in black.004_JUST_BLACK.0_0 so HV battery is cleanly exposed from below
+    # 1. Trim central floor undertray in black.004_JUST_BLACK.0_0
     trimmed_undertray = delete_faces_by_predicate(
         bpy.data.objects.get("black.004_JUST_BLACK.0_0"),
         lambda c: -0.74 <= c.x <= 0.74 and -1.12 <= c.y <= 1.08 and c.z < 0.25
     )
 
-    # 2. Remove the oversized long black camera strip running down the front windshield (|X|<0.14, Y<-0.50, Z>1.13)
+    # 2. Preserve OEM windshield camera cutout (Y >= -0.58) and trim ONLY the overly long downward tail (Y < -0.58)!
     trimmed_cam_a = delete_faces_by_predicate(
         bpy.data.objects.get("Plastic_Plastic.0_0"),
-        lambda c: abs(c.x) < 0.14 and -0.82 < c.y < -0.50 and c.z > 1.13
+        lambda c: abs(c.x) < 0.085 and -0.82 < c.y < -0.58 and c.z > 1.12
     )
     trimmed_cam_b = delete_faces_by_predicate(
         bpy.data.objects.get("black.003_black_lights.0_0"),
-        lambda c: abs(c.x) < 0.14 and -0.82 < c.y < -0.50 and c.z > 1.13
+        lambda c: abs(c.x) < 0.085 and -0.82 < c.y < -0.58 and c.z > 1.12
     )
 
-    # 3. Remove conflicting faces of JUST_BLACK_JUST_BLACK.0_0 inside front Frunk bay (check ANY vertex!)
+    # 3. Remove conflicting JUST_BLACK faces inside front Frunk bay AND JUST_BLACK.001 wall inside rear Trunk bay!
     trimmed_frunk_jb = delete_faces_by_predicate(
         bpy.data.objects.get("JUST_BLACK_JUST_BLACK.0_0"),
-        lambda c: abs(c.x) < 0.65 and -2.25 < c.y < -1.18 and c.z > 0.35,
+        lambda c: abs(c.x) < 0.74 and -2.28 < c.y < -1.16 and c.z > 0.35,
         check_any_vert=True
     )
-    print(f"Cleaned faces: undertray={trimmed_undertray}, cam=({trimmed_cam_a}+{trimmed_cam_b}), frunk_jb={trimmed_frunk_jb}")
+    trimmed_trunk_jb = delete_faces_by_predicate(
+        bpy.data.objects.get("JUST_BLACK.001_JUST_BLACK.0_0"),
+        lambda c: abs(c.x) < 0.78 and 1.15 < c.y < 2.24 and c.z > 0.48,
+        check_any_vert=True
+    )
+    print(f"Cleaned faces: undertray={trimmed_undertray}, cam=({trimmed_cam_a}+{trimmed_cam_b}), frunk_jb={trimmed_frunk_jb}, trunk_jb={trimmed_trunk_jb}")
 
-    # 4. Surgically split OEM curved wood dash strip & OEM center console lid from Leather_white_Seat Leather white.0_0
+    # 4. Split OEM curved wood dash strip & OEM center console lid from Leather_white_Seat Leather white.0_0
     lw_obj = bpy.data.objects.get("Leather_white_Seat Leather white.0_0")
     if lw_obj:
         extract_faces_to_new_object(
@@ -398,34 +413,21 @@ def main():
             groups["GRP_Interieur"], main_col, make_x_uvs=False
         )
 
-    # 5. Build sleek, flush dark-tinted Charge Port Flap integrated cleanly into left rear taillight corner (+X)
-    bm_flap = bmesh.new()
-    bmesh.ops.create_cube(bm_flap, size=1.0)
-    bmesh.ops.scale(bm_flap, vec=(0.005, 0.098, 0.044), verts=bm_flap.verts)
-    bmesh.ops.translate(bm_flap, vec=(0.0, 0.049, 0.0), verts=bm_flap.verts)
-    flap_mesh = bpy.data.meshes.new("Ladeport_Klappe_Mesh")
-    bm_flap.to_mesh(flap_mesh)
-    bm_flap.free()
-    flap_obj = bpy.data.objects.new("Ladeport_Klappe", flap_mesh)
-    link_exclusively(flap_obj, main_col)
-    flap_obj.parent = klappe_ladeport
-    flap_obj.rotation_euler = (0.0, 0.0, -0.32)
-    bev = flap_obj.modifiers.new("Bevel", 'BEVEL')
-    bev.width = 0.002
-    bev.segments = 2
-
-    # Build recessed Type-2 / CCS2 Charge Socket inside Struktur behind the flap
-    bm_sock = bmesh.new()
-    bmesh.ops.create_cube(bm_sock, size=1.0)
-    bmesh.ops.scale(bm_sock, vec=(0.024, 0.088, 0.038), verts=bm_sock.verts)
-    sock_mesh = bpy.data.meshes.new("Ladeport_Buchse_Mesh")
-    bm_sock.to_mesh(sock_mesh)
-    bm_sock.free()
-    sock_obj = bpy.data.objects.new("Ladeport_Buchse", sock_mesh)
-    link_exclusively(sock_obj, main_col)
-    sock_obj.parent = groups["GRP_Karosserie_Struktur"]
-    sock_obj.location = (0.775, 1.975, 0.806)
-    sock_obj.rotation_euler = (0.0, 0.0, -0.32)
+    # 5. Split OEM Triangular Left Taillight Wing into Klappe_Ladeport (exact factory Charge Port door!)
+    wing_pred = lambda c: c.x > 0.72 and 1.74 <= c.y <= 1.965 and c.z > 0.75
+    for src_name, dst_name in [
+        ("tembus_belakang_tembus red.0_0", "Ladeport_Klappe_Glas"),
+        ("black_lights_black_lights.0_0", "Ladeport_Klappe_Gehaeuse"),
+        ("pantulans_pantulans.0_0", "Ladeport_Klappe_Reflektor"),
+    ]:
+        src = bpy.data.objects.get(src_name)
+        if src:
+            # Note: extract creates object in world space, then reparent_keep_world parents under klappe_ladeport
+            obj_ext = extract_faces_to_new_object(
+                src, dst_name, wing_pred, groups["GRP_Karosserie_Heck"], main_col, copy_mats=True
+            )
+            if obj_ext:
+                reparent_keep_world(obj_ext, klappe_ladeport, main_col)
 
     bpy.ops.wm.save_as_mainfile(filepath=OUT_STEP1_BLEND)
 

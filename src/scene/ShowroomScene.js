@@ -35,7 +35,10 @@ export class ShowroomScene {
     this.controls.target.copy(this.defaultTarget);
     this.controls.minDistance = 1.6;
     this.controls.maxDistance = 12.0;
+    this.controls.minPolarAngle = 0.0;
     this.controls.maxPolarAngle = Math.PI * 0.495;
+    this.controls.enablePan = true;
+    this.controls.rotateSpeed = 1.0;
     this.controls.autoRotate = false;
     this.controls.autoRotateSpeed = 0.75;
 
@@ -172,8 +175,11 @@ export class ShowroomScene {
 
   resetCamera() {
     this.isPov = false;
+    this.controls.enablePan = true;
+    this.controls.rotateSpeed = 1.0;
     this.controls.minDistance = 1.6;
     this.controls.maxDistance = 12.0;
+    this.controls.minPolarAngle = 0.0;
     this.controls.maxPolarAngle = Math.PI * 0.495;
     this.flyTo(this.defaultCamPos, this.defaultTarget, 0.85);
   }
@@ -181,19 +187,25 @@ export class ShowroomScene {
   enterCockpitPOV() {
     this.isPov = true;
     this.controls.autoRotate = false;
-    this.controls.minDistance = 0.05;
-    this.controls.maxDistance = 0.85;
-    this.controls.maxPolarAngle = Math.PI * 0.92;
-    // Driver left (+X) eye position looking forward (+Z) at steering wheel, 15" display (X=0) & wood trim
-    const eyePos = new THREE.Vector3(0.39, 1.07, 0.08);
-    const lookTarget = new THREE.Vector3(0.14, 0.93, 0.68);
+    this.controls.enablePan = false;
+    this.controls.rotateSpeed = -0.45; // Natural head-look inside cabin
+    this.controls.minDistance = 0.03;
+    this.controls.maxDistance = 0.08;
+    this.controls.minPolarAngle = 0.45;
+    this.controls.maxPolarAngle = 2.15;
+    // Centered directly behind steering wheel (X=0.419), strictly ahead of driver seat backrest (Z=-0.007)
+    const eyePos = new THREE.Vector3(0.419, 1.04, 0.03);
+    const lookTarget = new THREE.Vector3(0.419, 1.04, 0.09);
     this.flyTo(eyePos, lookTarget, 0.9);
   }
 
   focusPowertrain() {
     this.isPov = false;
+    this.controls.enablePan = true;
+    this.controls.rotateSpeed = 1.0;
     this.controls.minDistance = 1.6;
     this.controls.maxDistance = 12.0;
+    this.controls.minPolarAngle = 0.0;
     this.controls.maxPolarAngle = Math.PI * 0.495;
     this.flyTo(new THREE.Vector3(2.95, 1.15, -2.55), new THREE.Vector3(0.0, 0.15, -0.25), 0.95);
   }
